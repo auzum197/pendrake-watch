@@ -157,7 +157,7 @@ function PoolCard({ stat }: { stat: PoolStat }) {
             className="hidden h-20 w-1/2 shrink-0 md:block"
           />
         ) : (
-          <div className="hidden h-20 w-1/2 shrink-0 items-center justify-center rounded-lg border border-dashed border-border text-sm font-medium text-muted-foreground md:flex">
+          <div className="hidden h-20 w-1/2 shrink-0 items-center justify-center rounded-md border border-dashed border-border text-sm font-medium text-muted-foreground md:flex">
             No data
           </div>
         )}
@@ -166,7 +166,7 @@ function PoolCard({ stat }: { stat: PoolStat }) {
           onClick={() => setOpen((o) => !o)}
           aria-expanded={open}
           aria-label={open ? "Hide pool details" : "Show pool details"}
-          className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors hover:border-muted-foreground/40 hover:text-foreground active:scale-[0.97]"
+          className="flex size-10 shrink-0 items-center justify-center rounded-md border border-border text-muted-foreground transition-colors hover:border-muted-foreground/40 hover:text-foreground active:scale-[0.97]"
         >
           <IconChevronRight
             className={`size-5 transition-transform duration-200 ease-out-soft ${

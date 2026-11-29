@@ -265,7 +265,7 @@ function NoteCard({ note }: { note: Note }) {
           <span className="text-xs font-medium text-muted-foreground">
             Memo
           </span>
-          <p className="whitespace-pre-wrap wrap-break-word rounded-lg bg-muted/60 px-3 py-2 text-sm text-foreground select-text">
+          <p className="whitespace-pre-wrap wrap-break-word rounded-sm bg-muted/60 px-3 py-2 text-sm text-foreground select-text">
             <DiscreetValue kind="memo">{note.memo}</DiscreetValue>
           </p>
         </div>

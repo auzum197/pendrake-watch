@@ -51,7 +51,7 @@ export function FiatConsentDialog({
           </AlertDialogDescription>
         </AlertDialogHeader>
 
-        <p className="rounded-xl border border-border bg-muted/40 p-3 text-sm text-muted-foreground">
+        <p className="rounded-md border border-border bg-muted/40 p-3 text-sm text-muted-foreground">
           Only the overall ZEC price is fetched. A price lookup can't be linked
           to your specific wallet activity.
         </p>

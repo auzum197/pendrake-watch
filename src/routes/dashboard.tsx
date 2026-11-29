@@ -109,7 +109,7 @@ function DashboardSkeleton() {
           <Skeleton className="h-7 w-24 rounded-full" />
         </div>
         <Skeleton className="mt-4 h-9 w-48" />
-        <Skeleton className="mt-6 h-48 w-full rounded-xl" />
+        <Skeleton className="mt-6 h-48 w-full rounded-md" />
       </div>
       <section className="rounded-2xl border border-border bg-card p-6">
         <Skeleton className="h-5 w-36" />
@@ -429,7 +429,7 @@ function ChartCard({
           <button
             type="button"
             onClick={() => navigate({ to: "/pools" })}
-            className="w-44 rounded-lg border border-border bg-muted/40 px-6 py-2.5 text-sm font-medium text-foreground transition-[background-color,border-color,transform] duration-150 ease-out hover:border-muted-foreground/40 hover:bg-muted active:scale-[0.98]"
+            className="w-44 rounded-md border border-border bg-muted/40 px-6 py-2.5 text-sm font-medium text-foreground transition-[background-color,border-color,transform] duration-150 ease-out hover:border-muted-foreground/40 hover:bg-muted active:scale-[0.98]"
           >
             Pools
           </button>
