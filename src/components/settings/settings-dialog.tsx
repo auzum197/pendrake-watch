@@ -208,7 +208,7 @@ export function SettingsDialog({ wallet }: { wallet: WalletState | null }) {
               searchRef.current?.focus();
             }
           }}
-          className="fixed left-1/2 top-1/2 z-[60] flex h-[88vh] max-h-[820px] w-[calc(100vw-2rem)] max-w-5xl -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-[calc(var(--radius-lg)+0.75rem+1px)] border border-border bg-background text-foreground shadow-2xl shadow-black/40 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-open:duration-200 data-closed:duration-150"
+          className="fixed left-1/2 top-1/2 z-[60] flex h-[88vh] max-h-[820px] w-[calc(100vw-2rem)] max-w-5xl -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-3xl border border-border bg-background text-foreground shadow-2xl shadow-black/40 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-open:duration-200 data-closed:duration-150"
         >
           <DialogPrimitive.Title className="sr-only">
             Settings
