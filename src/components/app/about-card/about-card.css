@@ -122,7 +122,7 @@
 .support-qr {
 	display: block;
 	padding: 0.75rem;
-	border-radius: 0.875rem;
+	border-radius: 1rem;
 	background: #fff;
 	box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06);
 }
@@ -136,7 +136,7 @@
 	display: grid;
 	height: 2rem;
 	padding: 0 0.625rem 0 0.75rem;
-	border-radius: 0.625rem;
+	border-radius: 0.75rem;
 	border: 1px solid var(--color-border);
 	background: rgba(255, 255, 255, 0.04);
 	font-size: 12px;

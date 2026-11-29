@@ -7,6 +7,7 @@
    item becomes a 36px circle. */
 .app-sidebar {
 	--rail: 0;
+	--window-radius: 26px;
 	width: calc(258px - var(--rail) * 168px);
 }
 
@@ -22,7 +23,7 @@
 .sidebar-item {
 	margin-inline: calc(var(--rail) * 14px);
 	padding-left: calc(18px - var(--rail) * 8px);
-	border-radius: calc(var(--radius) + var(--rail) * 4px);
+	border-radius: calc(var(--window-radius) - 0.75rem + var(--rail) * 4px);
 }
 
 .sidebar-label {
