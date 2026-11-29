@@ -294,7 +294,7 @@ function CaptionButton({
     <button
       type="button"
       onClick={onClick}
-      className="flex items-center gap-0.5 rounded-md px-2 py-1 text-sm font-medium tabular-nums hover:bg-muted"
+      className="flex items-center gap-0.5 rounded-sm px-2 py-1 text-sm font-medium tabular-nums hover:bg-muted"
     >
       {children}
       {chevron && (
@@ -324,7 +324,7 @@ function GridButton({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "h-full w-full rounded-md font-normal tabular-nums",
+        "h-full w-full rounded-sm font-normal tabular-nums",
         current && !selected && "bg-muted text-foreground",
         selected &&
           "bg-brand text-brand-foreground hover:bg-brand hover:text-brand-foreground",

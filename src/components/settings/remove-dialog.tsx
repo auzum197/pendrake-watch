@@ -117,7 +117,7 @@ export function RemoveDialog({
           </AlertDialogDescription>
         </AlertDialogHeader>
 
-        <div className="flex items-center gap-3 rounded-xl border border-border bg-muted/40 p-3">
+        <div className="flex items-center gap-3 rounded-md border border-border bg-muted/40 p-3">
           {fingerprint ? (
             <LifeHashIcon
               fingerprint={fingerprint}
@@ -162,7 +162,7 @@ export function RemoveDialog({
             <input
               autoFocus
               type={shown ? "text" : "password"}
-              className="h-11 w-full rounded-lg border border-border bg-background px-3.5 pr-11 font-mono text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
+              className="h-11 w-full rounded-md border border-border bg-background px-3.5 pr-11 font-mono text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
               placeholder="Enter your passphrase"
               value={passphrase}
               onChange={(e) => {

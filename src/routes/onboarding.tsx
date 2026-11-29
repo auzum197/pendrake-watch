@@ -220,7 +220,7 @@ function StepHeading({ title }: { title: string }) {
 }
 
 const fieldBase =
-  "w-full rounded-xl border border-ink-line bg-ink-soft px-4 text-sm text-white outline-none transition-colors placeholder:text-white/35 focus-visible:border-white/30";
+  "w-full rounded-lg border border-ink-line bg-ink-soft px-4 text-sm text-white outline-none transition-colors placeholder:text-white/35 focus-visible:border-white/30";
 
 function FieldLabel({ children }: { children: ReactNode }) {
   return <span className="text-sm text-white/60">{children}</span>;
@@ -382,7 +382,7 @@ function StepActions({
   return (
     <>
       {error && (
-        <p className="rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-2.5 text-sm text-red-300">
+        <p className="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-2.5 text-sm text-red-300">
           {error}
         </p>
       )}
@@ -450,7 +450,7 @@ function KeyField({
           aria-hidden={folded}
         >
           <div
-            className={`absolute inset-x-0 top-0 overflow-hidden rounded-xl border bg-ink-soft transition-colors motion-safe:transition-[height,opacity,border-color] motion-safe:duration-250 ease-out-soft ${border} ${
+            className={`absolute inset-x-0 top-0 overflow-hidden rounded-lg border bg-ink-soft transition-colors motion-safe:transition-[height,opacity,border-color] motion-safe:duration-250 ease-out-soft ${border} ${
               folded ? "pointer-events-none opacity-0" : ""
             }`}
             style={{ height: folded ? "3.5rem" : "16rem" }}
@@ -540,7 +540,7 @@ function FoldedKey({
       <button
         type="button"
         onClick={onEdit}
-        className="flex h-14 w-full items-center gap-3 rounded-xl border border-ink-line bg-ink-soft px-3 text-left transition-colors hover:border-white/25"
+        className="flex h-14 w-full items-center gap-3 rounded-lg border border-ink-line bg-ink-soft px-3 text-left transition-colors hover:border-white/25"
       >
         <LifeHashAvatar
           fingerprint={identity.fingerprint}
@@ -729,7 +729,7 @@ function IndexerStep({
           customUrl={draft.indexerUri}
           disabled={busy}
           autoFocus={customOnly}
-          inputClassName="h-12 rounded-xl border-ink-line bg-ink-soft px-4 text-sm"
+          inputClassName="h-12 rounded-lg border-ink-line bg-ink-soft px-4 text-sm"
           onSelect={(selection) => set("indexerSelection", selection)}
           onCustomChange={(url) => set("indexerUri", url)}
           onCustomSubmit={() => {
