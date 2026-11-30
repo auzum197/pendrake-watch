@@ -90,6 +90,12 @@ Goal: produce prose and code that reads as if written by a specific, competent h
 - Use semantic elements. Avoid div soup.
 - Keep class lists purposeful and legible. Don't pad with utilities that don't do anything.
 
+### UI
+
+- No colored dots as status indicators. Carry state with text, an icon, motion, or a shared element such as a ring or a fill, and only when the state is not the expected one; the expected state carries no mark.
+- No middots as separators between pieces of UI text (`Scanning · ~4 min left`). Separate with space and weight, or split the pieces apart.
+- No freshness captions on the main view (`updated 3m ago`). If a value can go stale, show that one level down, where the thing it qualifies is managed.
+
 ### For agents
 
 - Before finishing a task, scan what you wrote against this file. Focus on the high-signal tells, not a full re-audit: antithesis flips and narrating comments in prose, `.clone()`/`.unwrap()` spam and explicit trailing `return` in Rust, `useEffect` for derived state and `any` in TS.
