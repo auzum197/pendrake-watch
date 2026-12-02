@@ -46,13 +46,15 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	height: 2.75rem;
-	padding: 0 1.5rem;
+	--py: 0.75rem;
+	--cap: 0.7em;
+	--px: calc(var(--py) + (1lh - var(--cap)) / 2);
+	padding: var(--py) var(--px);
 	border-radius: 980px;
 	font-family: -apple-system, "SF Pro Text", system-ui, sans-serif;
 	font-size: 17px;
 	font-weight: 500;
-	line-height: 1;
+	line-height: 1.25rem;
 	letter-spacing: -0.022em;
 	color: #030e36;
 	text-decoration: none;
@@ -112,21 +114,27 @@
 	position: relative;
 	display: inline-flex;
 	align-items: center;
-	gap: 0.45rem;
+	gap: var(--px);
 }
 .pearl-cta-icon {
-	width: 1.05rem;
-	height: 1.05rem;
+	height: 1lh;
+	aspect-ratio: 1;
 	margin-top: -2px;
+	margin-inline: calc(var(--py) - var(--px));
 }
 .pearl-cta.is-small {
-	height: 2rem;
-	padding: 0 0.875rem;
+	--py: 0.5rem;
 	font-size: 14px;
+	line-height: 1rem;
 	filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.9)) drop-shadow(0 3px 8px rgba(6, 16, 70, 0.45));
 }
 .pearl-cta[data-ready] .pearl-cta-label {
 	color: transparent;
+}
+@supports (width: 1cap) {
+	.pearl-cta {
+		--cap: 1cap;
+	}
 }
 @media (prefers-reduced-transparency: reduce) {
 	.pearl-cta-finish {

@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/tanstack-react";
+import { IconArrowRight, IconRefresh } from "@tabler/icons-react";
 import { Button } from "./button";
 
 const meta = {
@@ -47,3 +48,26 @@ export const Link: Story = {
 };
 export const Small: Story = { args: { size: "sm" } };
 export const Disabled: Story = { args: { disabled: true } };
+
+export const Sizes: Story = {
+  render: (args) => (
+    <div className="flex flex-col items-start gap-3">
+      {(["xs", "sm", "default", "lg"] as const).map((size) => (
+        <div key={size} className="flex items-center gap-3">
+          <Button {...args} size={size} />
+          <Button {...args} size={size}>
+            <IconRefresh />
+            Rescan
+          </Button>
+          <Button {...args} size={size}>
+            Next
+            <IconArrowRight />
+          </Button>
+          <Button {...args} size={size === "default" ? "icon" : `icon-${size}`}>
+            <IconRefresh />
+          </Button>
+        </div>
+      ))}
+    </div>
+  ),
+};

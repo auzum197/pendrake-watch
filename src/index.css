@@ -162,3 +162,24 @@
 		background: transparent;
 	}
 }
+
+@utility button-pad {
+	--cap: 0.7em;
+	--px: calc(var(--py) + (1lh - var(--cap)) / 2);
+	@supports (width: 1cap) {
+		--cap: 1cap;
+	}
+	& svg {
+		margin-inline: calc(var(--py) + (1lh - var(--icon, --spacing(4))) / 2 - var(--px));
+	}
+	& svg:not([class*="size-"]) {
+		width: var(--icon, --spacing(4));
+		height: var(--icon, --spacing(4));
+	}
+}
+@utility button-py-* {
+	--py: --spacing(--value(number));
+}
+@utility button-icon-* {
+	--icon: --spacing(--value(number));
+}

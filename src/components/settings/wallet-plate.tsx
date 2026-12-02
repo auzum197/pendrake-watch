@@ -231,13 +231,13 @@ function PlateActions({
     <div className="plate-actions">
       {!wallet.selected && (
         <Button variant="outline" size="sm" onClick={onUse}>
-          <IconArrowsExchange data-icon="inline-start" />
+          <IconArrowsExchange />
           Use this Wallet
         </Button>
       )}
       {!wallet.unavailable && (
         <Button variant="outline" size="sm" onClick={onRescan}>
-          <IconRefresh data-icon="inline-start" />
+          <IconRefresh />
           Rescan…
         </Button>
       )}
