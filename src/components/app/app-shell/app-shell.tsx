@@ -311,12 +311,6 @@ function NavList({
         className="sidebar-pill sidebar-item"
         style={shift}
       />
-      <span
-        aria-hidden
-        data-on={current >= 0}
-        className="sidebar-bar"
-        style={shift}
-      />
       {children}
     </nav>
   );
