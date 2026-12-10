@@ -487,7 +487,12 @@ function ChartCard({
 }
 
 function StalePrice({ fetchedAt }: { fetchedAt: number }) {
-  const mins = Math.max(0, Math.round((Date.now() - fetchedAt * 1000) / 60000));
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  const mins = Math.max(0, Math.round((now - fetchedAt * 1000) / 60000));
   const age = mins < 60 ? `${mins}m` : `${Math.round(mins / 60)}h`;
   return <span className="text-xs text-amber-400">updated {age} ago</span>;
 }
