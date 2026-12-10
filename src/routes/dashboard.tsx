@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "@tanstack/react-router";
 import {
   IconAlertTriangle,
   IconCircleCheckFilled,
@@ -7,7 +6,6 @@ import {
   IconStack2,
 } from "@tabler/icons-react";
 import { Segmented } from "@/components/app/segmented/segmented";
-import { DiscreetEye } from "@/components/app/discreet-eye/discreet-eye";
 import { appToast } from "@/components/app/app-toast/app-toast";
 import { DiscreetValue } from "@/components/ui/discreet-value/discreet-value";
 import { Skeleton } from "@/components/ui/skeleton/skeleton";
@@ -322,7 +320,6 @@ function ChartCard({
   notes: WalletNote[];
   sync: SyncStatus | null;
 }) {
-  const navigate = useNavigate();
   const [range, setRange] = useState<ChartRange>("all");
   const [denom, setDenom] = useState<Denom>("zec");
   const [byPool, setByPool] = useState(false);
@@ -380,9 +377,8 @@ function ChartCard({
         <div className="flex flex-col gap-3">
           <div className="flex items-center gap-3">
             <span className="text-base font-medium text-muted-foreground">
-              Total Balance
+              Balance
             </span>
-            <DiscreetEye />
             <HeroSyncPill sync={sync} walletId={wallet?.walletId ?? null} />
           </div>
           {activeDenom === "usd" ? (
@@ -408,41 +404,27 @@ function ChartCard({
               </span>
             </span>
           )}
-          <div className="h-4">
-            {activeDenom === "usd" && price.spot && (
-              <PriceFreshness spot={price.spot} />
-            )}
-          </div>
+          {activeDenom === "usd" && price.spot?.stale && (
+            <StalePrice fetchedAt={price.spot.fetchedAt} />
+          )}
         </div>
-        <div className="flex shrink-0 flex-col items-end gap-3">
-          <div className="w-44">
-            <Segmented
-              tone="neutral"
-              value={denom}
-              onChange={onDenom}
-              options={[
-                { value: "zec", label: "ZEC" },
-                { value: "usd", label: "USD" },
-              ]}
-            />
-          </div>
-          <button
-            type="button"
-            onClick={() => navigate({ to: "/pools" })}
-            className="w-44 rounded-md border border-border bg-muted/40 px-6 py-2.5 text-sm font-medium text-foreground transition-[background-color,border-color,transform] duration-150 ease-out hover:border-muted-foreground/40 hover:bg-muted active:scale-[0.98]"
-          >
-            Pools
-          </button>
+        <div className="w-44 shrink-0">
+          <Segmented
+            tone="neutral"
+            value={denom}
+            onChange={onDenom}
+            options={[
+              { value: "zec", label: "ZEC" },
+              { value: "usd", label: "USD" },
+            ]}
+          />
         </div>
       </div>
 
       <hr className="my-6 border-border" />
 
       <div className="flex items-center justify-between gap-4">
-        <div className="flex flex-col gap-0.5">
-          <h2 className="font-heading text-base font-semibold">
-            Balance over time
-          </h2>
+        <div>
           {standing && (
             <span className="flex items-center gap-1.5 text-xs">
               <span
@@ -504,24 +486,8 @@ function ChartCard({
   );
 }
 
-function PriceFreshness({
-  spot,
-}: {
-  spot: { fetchedAt: number; stale?: boolean };
-}) {
-  const ageMs = Date.now() - spot.fetchedAt * 1000;
-  const mins = Math.max(0, Math.round(ageMs / 60000));
-  const label =
-    mins < 1
-      ? "updated just now"
-      : mins < 60
-        ? `updated ${mins}m ago`
-        : `updated ${Math.round(mins / 60)}h ago`;
-  return (
-    <span
-      className={`text-xs ${spot.stale ? "text-amber-400" : "text-muted-foreground"}`}
-    >
-      {label}
-    </span>
-  );
+function StalePrice({ fetchedAt }: { fetchedAt: number }) {
+  const mins = Math.max(0, Math.round((Date.now() - fetchedAt * 1000) / 60000));
+  const age = mins < 60 ? `${mins}m` : `${Math.round(mins / 60)}h`;
+  return <span className="text-xs text-amber-400">updated {age} ago</span>;
 }

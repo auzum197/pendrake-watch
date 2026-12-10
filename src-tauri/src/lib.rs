@@ -615,6 +615,41 @@ fn raise_main_window(app: &tauri::AppHandle) {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn open_about(app: &tauri::AppHandle) -> tauri::Result<()> {
+    use tauri::Manager;
+    if let Some(window) = app.get_webview_window("about") {
+        return window.set_focus();
+    }
+    tauri::WebviewWindowBuilder::new(app, "about", tauri::WebviewUrl::App("about.html".into()))
+        .title("About Pendrake Watch")
+        .inner_size(400.0, 456.0)
+        .resizable(false)
+        .center()
+        .build()?;
+    Ok(())
+}
+
+/// The default macOS menu, with its About item opening the app's own About
+/// window instead of the system panel.
+#[cfg(target_os = "macos")]
+fn install_menu(app: &tauri::App) -> tauri::Result<()> {
+    use tauri::menu::{Menu, MenuItem};
+    let menu = Menu::default(app.handle())?;
+    if let Some(app_menu) = menu.items()?.first().and_then(|kind| kind.as_submenu()) {
+        let about = MenuItem::with_id(app, "about", "About Pendrake Watch", true, None::<&str>)?;
+        app_menu.remove_at(0)?;
+        app_menu.prepend(&about)?;
+    }
+    app.set_menu(menu)?;
+    app.on_menu_event(|app, event| {
+        if event.id() == "about" {
+            let _ = open_about(app);
+        }
+    });
+    Ok(())
+}
+
 /// Width over height of the main window at launch and at its smallest.
 const WINDOW_ASPECT: f64 = 16.0 / 9.75;
 
@@ -692,6 +727,8 @@ pub fn run() {
         .setup(|app| {
             use tauri_plugin_deep_link::DeepLinkExt;
             place_main_window(app)?;
+            #[cfg(target_os = "macos")]
+            install_menu(app)?;
             // Register the scheme at runtime so non-installed dev builds on
             // Linux/Windows still receive pendrake:// URLs. macOS uses the
             // Info.plist registration from tauri.conf.json.

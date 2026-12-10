@@ -72,12 +72,7 @@ export function NotesPage() {
 
   return (
     <>
-      <div>
-        <h1 className="font-heading text-xl font-bold">Notes</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Every output the wallet can see.
-        </p>
-      </div>
+      <h1 className="font-heading text-xl font-bold">Notes</h1>
 
       {loaded ? (
         <SummaryBar notes={visible} className={reveal ? "reveal-up" : ""} />

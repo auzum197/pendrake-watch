@@ -304,9 +304,8 @@ export const Usd: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "USD" }));
-    await waitFor(() =>
-      expect(canvas.getByText("updated just now")).toBeVisible(),
-    );
+    await waitFor(() => expect(canvas.getAllByText("USD")).toHaveLength(2));
+    expect(canvas.queryByText(/^updated/)).toBeNull();
   },
 };
 

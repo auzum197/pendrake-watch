@@ -390,6 +390,11 @@ export function formatBlockTime(epoch: number): string {
   });
 }
 
+export function formatBlockClock(epoch: number): string {
+  const ms = epoch < 1e12 ? epoch * 1000 : epoch;
+  return new Date(ms).toLocaleTimeString(undefined, { timeStyle: "short" });
+}
+
 export function blockTimeIso(epoch: number): string {
   const ms = epoch < 1e12 ? epoch * 1000 : epoch;
   return new Date(ms).toISOString();

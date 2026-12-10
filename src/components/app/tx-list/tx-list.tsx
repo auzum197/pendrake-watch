@@ -24,7 +24,7 @@ import {
 import { useBlockDisplay, useBlockSwapping } from "@/lib/block-display";
 import {
   formatBlock,
-  formatBlockTime,
+  formatBlockClock,
   formatTxDate,
   formatZec,
   txHasMemo,
@@ -78,7 +78,7 @@ function colWidths(rows: Tx[]): { amount: number; block: number } {
       block = Math.max(
         block,
         formatBlock(tx.blockHeight).length,
-        formatBlockTime(tx.datetime).length,
+        formatBlockClock(tx.datetime).length,
       );
     }
   }
@@ -400,7 +400,7 @@ function TxBlock({ tx }: { tx: Tx }) {
         kind="date"
         className={`whitespace-nowrap font-sans text-muted-foreground ${swap}`}
       >
-        {formatBlockTime(tx.datetime)}
+        {formatBlockClock(tx.datetime)}
       </DiscreetValue>
     );
   }
