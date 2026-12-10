@@ -71,7 +71,7 @@ const TEXT = {
   reduceMotion: {
     title: "Reduce motion",
     description:
-      "Turn off the entrance animations when screens and transactions load. Follows your system setting until you choose here.",
+      "Turn off the entrance animations when screens and transactions load.",
   },
 };
 
@@ -452,11 +452,7 @@ function GeneralPanel({
 function ExperimentalPanel() {
   return (
     <section className="py-6 first:pt-0 last:pb-0">
-      <p className="text-sm text-amber-200/60">
-        Device-only toggles that aren't stable yet. They may change or disappear
-        between releases.
-      </p>
-      <div className="mt-4 flex flex-col divide-y divide-border">
+      <div className="flex flex-col divide-y divide-border">
         {FEATURES.map((feature) => (
           <FeatureToggle key={feature.id} feature={feature} />
         ))}

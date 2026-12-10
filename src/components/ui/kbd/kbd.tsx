@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-const IS_MAC =
+export const IS_MAC =
   typeof navigator !== "undefined" &&
   /Mac|iPhone|iPad/.test(navigator.userAgent);
 

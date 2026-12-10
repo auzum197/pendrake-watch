@@ -54,7 +54,6 @@ export function WalletMenuItems({
 }) {
   return (
     <>
-      <div className="wallet-menu-heading">{wallet.label}</div>
       {!wallet.selected && (
         <Item
           className="wallet-menu-item"

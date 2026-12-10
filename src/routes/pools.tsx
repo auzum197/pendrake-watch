@@ -4,13 +4,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import { useNavigate } from "@tanstack/react-router";
-import {
-  IconArrowLeft,
-  IconChevronRight,
-  IconPlant,
-  IconTrees,
-} from "@tabler/icons-react";
+import { IconChevronRight, IconPlant, IconTrees } from "@tabler/icons-react";
 import { HeartwoodIcon } from "@/components/pools/heartwood-icon";
 import { RingsIcon } from "@/components/pools/rings-icon";
 import { DitherArea } from "@/components/dashboard/dither/dither-area";
@@ -27,10 +21,8 @@ import { type PoolStat, poolStats } from "@/lib/pools";
 import { animationsEnabled } from "@/lib/motion";
 import "@/components/app/reveal.css";
 
-// The Pools breakdown, reachable from the Home hero's Pools button and absent from
-// the sidebar (it's a drill-down, not a primary screen). Each pool reads as a card
-// with its share and recent movement up front; the arrow expands the note-level
-// detail beneath it.
+// The Pools breakdown. Each pool reads as a card with its share and recent
+// movement up front; the arrow expands the note-level detail beneath it.
 
 const POOL_META: Record<
   Pool,
@@ -77,7 +69,6 @@ function texturePhase(pool: Pool): CSSProperties {
 }
 
 export function PoolsPage() {
-  const navigate = useNavigate();
   const { balance, txs } = useWalletData();
   const { notes } = useNotesData();
   const [reveal] = useState(animationsEnabled);
@@ -88,17 +79,7 @@ export function PoolsPage() {
 
   return (
     <>
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={() => navigate({ to: "/dashboard" })}
-          className="flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground active:scale-[0.97]"
-        >
-          <IconArrowLeft className="size-4" />
-          Back
-        </button>
-        <h1 className="font-heading text-xl font-bold">Pools</h1>
-      </div>
+      <h1 className="font-heading text-xl font-bold">Pools</h1>
 
       <div className="flex flex-col gap-4">
         {stats.map((stat, i) => (

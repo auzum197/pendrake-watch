@@ -10,14 +10,11 @@ export function ActivityPage() {
 
   return (
     <>
-      <h1 className="font-heading text-xl font-bold">Activity</h1>
+      <div className="flex items-center justify-between">
+        <h1 className="font-heading text-xl font-bold">Activity</h1>
+        <ExportButton txs={txs} />
+      </div>
       <section className="rounded-2xl border border-border bg-card p-6">
-        <div className="flex items-center justify-between">
-          <h2 className="font-heading text-base font-semibold">
-            Transaction history
-          </h2>
-          <ExportButton txs={txs} />
-        </div>
         <TxList txs={txs} />
       </section>
     </>

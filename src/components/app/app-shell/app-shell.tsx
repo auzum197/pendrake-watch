@@ -8,8 +8,9 @@ import {
   IconLayoutSidebar,
   IconLayoutSidebarFilled,
   IconListDetails,
-  IconLock,
+  IconLogout,
   IconSettings,
+  IconStack2,
   type Icon,
 } from "@tabler/icons-react";
 import { lock, type SyncStatus, type WalletState } from "@/lib/ipc";
@@ -18,8 +19,7 @@ import { animationsEnabled } from "@/lib/motion";
 import { setSidebarRail, sidebarRail } from "@/lib/sidebar";
 import { openSettings, useSettingsModal } from "@/lib/settings-modal";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
-import pendrakeLogo from "@/assets/pendrake-logo.svg";
-import { MOD_KEY } from "@/components/ui/kbd/kbd";
+import { IS_MAC, MOD_KEY } from "@/components/ui/kbd/kbd";
 import { Toaster } from "@/components/ui/sonner/sonner";
 import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { WalletCard } from "../wallet-card/wallet-card";
@@ -54,7 +54,7 @@ async function openAbout() {
   aboutWindow = win;
 }
 
-const SECTIONS = ["wallet", "activity", "notes"] as const;
+const SECTIONS = ["wallet", "activity", "pools", "notes"] as const;
 type Section = (typeof SECTIONS)[number];
 
 export function AppShell({
@@ -223,12 +223,6 @@ function AppSidebar({
       data-rail={rail}
       className="app-sidebar flex shrink-0 flex-col border-r-2 border-border bg-ink px-3 pb-5 pt-11 text-white"
     >
-      <div className="flex justify-center px-2 py-2">
-        <div className="sidebar-logo overflow-hidden">
-          <img src={pendrakeLogo} alt="Pendrake" className="h-8 max-w-none" />
-        </div>
-      </div>
-
       <WalletCard wallet={wallet} switching={switching} />
 
       <NavList className="mt-5" current={SECTIONS.indexOf(active)}>
@@ -245,6 +239,13 @@ function AppSidebar({
           rail={rail}
           active={active === "activity"}
           onClick={() => navigate({ to: "/activity" })}
+        />
+        <NavItem
+          Icon={IconStack2}
+          label="Pools"
+          rail={rail}
+          active={active === "pools"}
+          onClick={() => navigate({ to: "/pools" })}
         />
         <NotesNavItem
           rail={rail}
@@ -270,14 +271,16 @@ function UtilityNav({ rail }: { rail: boolean }) {
         active={open}
         onClick={() => openSettings()}
       />
+      {!IS_MAC && (
+        <NavItem
+          Icon={IconHelpCircle}
+          label="About"
+          rail={rail}
+          onClick={openAbout}
+        />
+      )}
       <NavItem
-        Icon={IconHelpCircle}
-        label="About"
-        rail={rail}
-        onClick={openAbout}
-      />
-      <NavItem
-        Icon={IconLock}
+        Icon={IconLogout}
         label="Sign Out"
         rail={rail}
         onClick={async () => {

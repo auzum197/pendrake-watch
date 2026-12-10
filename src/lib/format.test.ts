@@ -6,6 +6,7 @@ import {
   fiatSeries,
   filterRange,
   formatBlock,
+  formatBlockClock,
   formatBlockTime,
   formatTxDate,
   formatEta,
@@ -618,6 +619,14 @@ describe("formatBlockTime", () => {
     expect(formatBlockTime(1_701_200_000)).toBe(
       formatBlockTime(1_701_200_000_000),
     );
+  });
+});
+
+describe("formatBlockClock", () => {
+  it("renders the clock time without the date", () => {
+    const shown = formatBlockClock(1_701_200_000);
+    expect(shown).toMatch(/\d{1,2}:\d{2}/);
+    expect(shown).not.toContain("2023");
   });
 });
 

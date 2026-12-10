@@ -2,7 +2,13 @@ import { useEffect, useMemo, useState } from "react";
 import { useCanGoBack, useParams, useRouter } from "@tanstack/react-router";
 import { IconArrowLeft } from "@tabler/icons-react";
 import { getTransaction, onSyncEvent, type Note, type Tx } from "@/lib/ipc";
-import { formatUsd, formatZec, priceLookup, splitAddress } from "@/lib/format";
+import {
+  formatBlock,
+  formatUsd,
+  formatZec,
+  priceLookup,
+  splitAddress,
+} from "@/lib/format";
 import { DiscreetValue } from "@/components/ui/discreet-value/discreet-value";
 import { useMasked } from "@/lib/discreet";
 import { getCachedTx, getCachedWallet } from "@/hooks/use-wallet-data";
@@ -151,18 +157,21 @@ export function TxDetailPage() {
           className={`${revealClass()} grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm`}
           style={revealDelay(STAGGER_MS)}
         >
-          <dt className="text-muted-foreground">Status</dt>
-          <dd className="capitalize">{tx.status}</dd>
-          <dt className="text-muted-foreground">Block</dt>
-          <dd className="tabular-nums">
-            {tx.blockHeight ? (
-              <DiscreetValue kind="block">
-                {tx.blockHeight.toLocaleString()}
-              </DiscreetValue>
-            ) : (
-              "pending"
-            )}
-          </dd>
+          {tx.status === "pending" ? (
+            <>
+              <dt className="text-muted-foreground">Status</dt>
+              <dd>Pending</dd>
+            </>
+          ) : (
+            <>
+              <dt className="text-muted-foreground">Block</dt>
+              <dd className="tabular-nums">
+                <DiscreetValue kind="block">
+                  {formatBlock(tx.blockHeight)}
+                </DiscreetValue>
+              </dd>
+            </>
+          )}
           <dt className="text-muted-foreground">Date</dt>
           <dd>
             <DiscreetValue kind="date">
