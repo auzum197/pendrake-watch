@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useRef } from "react";
 import {
   BAYER,
   BAYER8,
@@ -16,7 +16,6 @@ export type Lens = { x: number; y: number; radius: number; power: number };
 const SRC_W = 640;
 const SRC_H = 360;
 const SINK_STEPS = 16;
-const SOFT = ["is-wide", "is-core", "is-heart", "is-deep"];
 
 export function Sky({
   video,
@@ -37,7 +36,6 @@ export function Sky({
 }) {
   const host = useRef<HTMLDivElement>(null);
   const sharp = useRef<HTMLCanvasElement>(null);
-  const soft = useRef<(HTMLCanvasElement | null)[]>([]);
 
   useEffect(() => {
     const root = host.current;
@@ -46,7 +44,6 @@ export function Sky({
     const small = document.createElement("canvas");
     const sctx = small.getContext("2d", { willReadFrequently: true });
     if (!root || !canvas || !ctx || !sctx) return;
-    const copies = soft.current.filter((el) => el !== null);
     const palette = skyPalette();
     const curve = toneCurve();
     const top = SKY_LEVELS - 1;
@@ -85,7 +82,7 @@ export function Sky({
       const box = root.getBoundingClientRect();
       cols = Math.max(1, Math.ceil(box.width / px));
       rows = Math.max(1, Math.ceil(box.height / px));
-      for (const el of [small, canvas, ...copies]) {
+      for (const el of [small, canvas]) {
         el.width = cols;
         el.height = rows;
       }
@@ -140,7 +137,6 @@ export function Sky({
         }
       }
       ctx.putImageData(out, 0, 0);
-      for (const el of copies) el.getContext("2d")?.putImageData(out, 0, 0);
       root.dataset.live = "true";
     };
 
@@ -187,27 +183,10 @@ export function Sky({
     };
   }, [video, still, px, band, vignette, lens]);
 
-  const place = {
-    "--lx": `${lens.x * 100}%`,
-    "--ly": `${lens.y * 100}%`,
-    "--lr": `${lens.radius * 100}vmin`,
-  } as CSSProperties;
-
   return (
     <div ref={host} className="sky" aria-hidden>
       <img className="sky-fallback" src={fallback} alt="" />
       <canvas ref={sharp} className="sky-canvas" />
-      <div className="sky-lens" style={place}>
-        {SOFT.map((name, i) => (
-          <canvas
-            key={name}
-            ref={(el) => {
-              soft.current[i] = el;
-            }}
-            className={`sky-canvas sky-soft ${name}`}
-          />
-        ))}
-      </div>
     </div>
   );
 }
