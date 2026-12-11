@@ -3,7 +3,7 @@ import type { Network } from "@/lib/ipc";
 // The public mainnet default: zec.rocks auto-routes to a nearby region.
 export const DEFAULT_INDEXER = "https://zec.rocks:443";
 
-// The public testnet default, the endpoint zingolib itself falls back to.
+// The public testnet default, the endpoint ekdromos itself falls back to.
 export const DEFAULT_TESTNET_INDEXER = "https://testnet.zec.rocks";
 
 // The sentinel selection for "not one of the presets". Any other selection value is

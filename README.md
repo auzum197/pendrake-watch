@@ -34,7 +34,7 @@ On Windows, compare the output of `Get-FileHash .\Pendrake-Watch-<version>-x64.m
 - Rust, pinned by `rust-toolchain.toml`
 - Node and `pnpm` at the version in `package.json`
 - [`just`](https://github.com/casey/just), the task runner
-- `protoc` for zingolib's gRPC stubs
+- `protoc` for ekdromos's gRPC stubs
 - Tauri v2 platform prerequisites: webkit2gtk on Linux, WebView2 on Windows, Xcode on macOS
 
 The `crates/Cargo.lock` is committed and required (a yanked transitive dependency only resolves through it).

@@ -11,8 +11,8 @@
 //! A mainnet date back-projects from a compiled-in anchor block at the post-Blossom
 //! 75s target, leaning earlier so the start lands at or before the picked day.
 
+use ekdromos::config::ChainType;
 use zcash_protocol::consensus::{NetworkUpgrade, Parameters};
-use zingolib::config::ChainType;
 
 use pendrake_ipc::BirthdayInput;
 
@@ -75,14 +75,14 @@ fn sapling_activation(chain: &ChainType) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use zingolib::ActivationHeights;
+    use ekdromos::config::REGTEST_NETWORK;
 
     fn mainnet() -> ChainType {
         ChainType::Mainnet
     }
 
     fn regtest() -> ChainType {
-        ChainType::Regtest(ActivationHeights::default())
+        ChainType::Regtest(REGTEST_NETWORK)
     }
 
     #[test]
