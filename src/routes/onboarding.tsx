@@ -1,4 +1,11 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import {
+  Fragment,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
   IconCalendar,
@@ -548,14 +555,17 @@ function FoldedKey({
           className="size-9 shrink-0 rounded-full"
         />
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-mono text-xs text-white/70">
-            {ufvk}
-          </span>
+          <KeyText ufvk={ufvk} />
           <span className="mt-0.5 flex items-center gap-2 text-[11px] text-white/40">
-            <span className="text-brand">
+            <span className="font-medium text-white/85">
               {NETWORK_LABEL[identity.network]}
             </span>
-            <span>{poolList(identity.pools)}</span>
+            {identity.pools.map((p) => (
+              <Fragment key={p}>
+                <span aria-hidden className="h-2.5 w-px bg-white/20" />
+                <span>{p[0].toUpperCase() + p.slice(1)}</span>
+              </Fragment>
+            ))}
           </span>
         </span>
         <IconPencil className="size-4 shrink-0 text-white/40" />
@@ -573,8 +583,25 @@ function FoldedKey({
   );
 }
 
-function poolList(pools: UfvkIdentity["pools"]) {
-  return pools.map((p) => p[0].toUpperCase() + p.slice(1)).join(" · ");
+const KEY_SIDE_CHARS = 8;
+
+function KeyText({ ufvk }: { ufvk: string }) {
+  const cut = ufvk.lastIndexOf("1") + 1;
+  const body = ufvk.slice(cut);
+  return (
+    <span className="block whitespace-nowrap font-mono text-xs text-white/55">
+      <span className="mr-1.5 text-brand">{ufvk.slice(0, cut)}</span>
+      {body.length <= KEY_SIDE_CHARS * 2 ? (
+        body
+      ) : (
+        <>
+          {body.slice(0, KEY_SIDE_CHARS)}
+          <span className="mx-0.5 text-white/30">…</span>
+          {body.slice(-KEY_SIDE_CHARS)}
+        </>
+      )}
+    </span>
+  );
 }
 
 // The birthday picker, shown only once the key decodes. Its shape follows the
