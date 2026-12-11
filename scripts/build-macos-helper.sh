@@ -3,9 +3,9 @@
 # Pendrake engine through uniffi and posts UNUserNotificationCenter notifications
 # whose clicks open the pendrake:// deep link.
 #
-# Release build: the embedded engine (pendrake-ffi -> pendrake-core -> zingolib)
+# Release build: the embedded engine (pendrake-ffi -> pendrake-core -> ekdromos)
 # is compiled optimized, so the helper syncs as fast as the standalone binary. It
-# links the self-contained cdylib (no need to resolve zingolib's native link
+# links the self-contained cdylib (no need to resolve ekdromos's native link
 # flags) and ad-hoc signs (UNUserNotificationCenter needs a signed bundle).
 # Distribution would switch to the universal staticlib + Developer ID.
 #

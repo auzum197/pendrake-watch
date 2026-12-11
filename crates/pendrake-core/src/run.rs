@@ -63,7 +63,7 @@ impl Drop for ServiceHandle {
 /// Start the runtime, IPC server, and sync loop on background threads. Returns
 /// once the service is up. Errors if another instance already holds the lock.
 pub fn run(config: Config, notifier: Arc<dyn Notifier>) -> Result<ServiceHandle, StartError> {
-    // zingolib's gRPC/TLS stack uses the rustls ring provider.
+    // ekdromos's gRPC/TLS stack uses the rustls ring provider.
     let _ = rustls::crypto::ring::default_provider().install_default();
 
     let paths = match config.data_dir {

@@ -5,7 +5,7 @@ A watch-only Zcash wallet that syncs in the background and posts a desktop notif
 ## Language
 
 **Wallet**:
-One imported UFVK and all the state derived from it: addresses, balance, transactions, and analytics. The user-facing unit, backed by its own zingolib wallet file. A user holds one or more Wallets. Every Wallet syncs and notifies at all times, whether or not it is the Selected Wallet, and sync is never started by hand.
+One imported UFVK and all the state derived from it: addresses, balance, transactions, and analytics. The user-facing unit, backed by its own ekdromos wallet file. A user holds one or more Wallets. Every Wallet syncs and notifies at all times, whether or not it is the Selected Wallet, and sync is never started by hand.
 _Avoid_: account, key, viewing key (as a name for the unit)
 
 **UFVK**:

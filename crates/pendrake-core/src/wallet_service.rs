@@ -1,4 +1,4 @@
-//! The wallet service: sole owner of every zingolib wallet file.
+//! The wallet service: sole owner of every ekdromos wallet file.
 //!
 //! Every Wallet on disk is opened and given its own sync loop (docs/adr/0012):
 //! plaintext ones at load, encrypted ones the moment the Passphrase arrives, and a
@@ -38,20 +38,21 @@ use zcash_primitives::transaction::TxId;
 use zcash_protocol::consensus::BlockHeight;
 use zcash_protocol::value::Zatoshis;
 
+use ekdromos::config::REGTEST_NETWORK;
+use ekdromos::config::{Birthday, ChainType, WalletConfig, DEFAULT_INDEXER_URI};
+use ekdromos::data::PollReport;
+use ekdromos::lightclient::store::FileStore;
+use ekdromos::lightclient::{Encryption, LightClient, Unlock};
+use ekdromos::wallet::balance::AccountBalance;
+use ekdromos::wallet::encryption::EncryptionConfig;
+use ekdromos::wallet::output::SpendStatus;
+use ekdromos::wallet::summary::data::{
+    Scope, TransactionKind, TransactionSummaries, TransactionSummary,
+};
+use ekdromos::wallet::WalletSettings;
 use pepper_sync::keys::transparent::TransparentScope;
 use pepper_sync::wallet::{IronwoodNote, OrchardNote, SaplingNote};
 use zeroize::Zeroizing;
-use zingolib::config::{ChainType, ClientConfig, WalletConfig, DEFAULT_INDEXER_URI};
-use zingolib::data::PollReport;
-use zingolib::lightclient::LightClient;
-use zingolib::wallet::balance::AccountBalance;
-use zingolib::wallet::encryption::EncryptionConfig;
-use zingolib::wallet::output::SpendStatus;
-use zingolib::wallet::summary::data::{
-    Scope, TransactionKind, TransactionSummaries, TransactionSummary,
-};
-use zingolib::wallet::WalletSettings;
-use zingolib::ActivationHeights;
 use zip32::AccountId;
 
 use crate::birthday::resolve_birthday;
@@ -225,24 +226,20 @@ impl LoadedWallet {
         }
     }
 
-    /// Open the wallet file on disk. `encryption` carries the Passphrase for an
-    /// encrypted file and is `None` for a legacy plaintext one.
-    async fn open(&self, encryption: Option<EncryptionConfig>) -> Result<()> {
-        let config = {
+    /// Open the wallet file on disk. `unlock` carries the Passphrase for an
+    /// encrypted file and is `Plaintext` for a legacy plaintext one. The client
+    /// saves scanned data itself as sync advances, so a restart resumes from the
+    /// saved height instead of rescanning from birthday.
+    async fn open(&self, unlock: Unlock) -> Result<()> {
+        self.paths.migrate_wallet_file()?;
+        let (chain, uri) = {
             let meta = self.meta.read().await;
-            client_config(
-                chain_of(meta.network),
-                &meta.indexer_uri,
-                self.paths.wallet_dir.clone(),
-                WalletConfig::Read,
-            )
+            (chain_of(meta.network), parse_indexer_uri(&meta.indexer_uri))
         };
-        let mut client = LightClient::new(config, false, encryption)
-            .await
-            .map_err(|e| anyhow!("{e:?}"))?;
-        // Persist scanned data as sync advances, so a restart resumes from the
-        // saved height instead of rescanning from birthday.
-        client.save_task().await;
+        let client =
+            LightClient::open(FileStore::new(self.paths.wallet_file()), chain, uri, unlock)
+                .await
+                .map_err(|e| anyhow!("{e:?}"))?;
         *self.client.lock().await = Some(client);
         Ok(())
     }
@@ -253,10 +250,13 @@ impl LoadedWallet {
 
     /// End this Wallet's sync loop and drop its engine. Called before the entry
     /// leaves the registry (Remove, Start over, a re-import of the same key).
+    /// Returns once sync stopped and the last save landed: the callers wipe the
+    /// wallet directory next, and a save after that would write the file back.
     async fn retire(&self) {
         self.generation.fetch_add(1, Ordering::SeqCst);
-        if let Some(client) = self.client.lock().await.take() {
-            let _ = client.stop_sync();
+        let client = self.client.lock().await.take();
+        if let Some(client) = client {
+            let _ = client.close().await;
         }
     }
 
@@ -293,21 +293,11 @@ fn display_label(meta: &Meta, id: &str) -> String {
         .unwrap_or_else(|| id.chars().take(8).collect())
 }
 
-fn client_config(
-    chain: ChainType,
-    indexer_uri: &str,
-    wallet_dir: std::path::PathBuf,
-    wallet: WalletConfig,
-) -> ClientConfig {
-    let uri: http::Uri = indexer_uri
+/// The saved Indexer URI, or the library default when it doesn't parse.
+fn parse_indexer_uri(saved: &str) -> http::Uri {
+    saved
         .parse()
-        .unwrap_or_else(|_| DEFAULT_INDEXER_URI.parse().expect("valid default uri"));
-    ClientConfig::builder()
-        .set_chain_type(chain)
-        .set_indexer_uri(uri)
-        .set_wallet_dir(wallet_dir)
-        .set_wallet_config(wallet)
-        .build()
+        .unwrap_or_else(|_| DEFAULT_INDEXER_URI.parse().expect("valid default uri"))
 }
 
 /// The host part of an Indexer URI, the key the unreachable alert dedupes on.
@@ -489,8 +479,19 @@ impl From<anyhow::Error> for RoundError {
 fn is_unreachable<E: std::fmt::Debug + std::fmt::Display>(
     err: &pepper_sync::error::SyncError<E>,
 ) -> bool {
+    use lightwallet_grpc_client::chain_router::SourceError;
     use pepper_sync::error::{ServerError, SyncError};
-    matches!(err, SyncError::ServerError(ServerError::RequestFailed(_)))
+    matches!(
+        err,
+        SyncError::ServerError(ServerError::RequestFailed(
+            SourceError::Timeout(_)
+                | SourceError::Unavailable(_)
+                | SourceError::Unsupported(_)
+                | SourceError::Rejected(_)
+                | SourceError::Interrupted(_)
+                | SourceError::Other(_)
+        ))
+    )
 }
 
 /// What the Indexer reported when asked who it is: its tip, and the hash of the
@@ -577,8 +578,8 @@ fn hex_lower(bytes: &[u8]) -> String {
 /// a Wallet points at it. The tip is pinned at import as the Initial-scan boundary N
 /// (ADR-0006).
 async fn indexer_tip(uri: &http::Uri) -> Result<u32> {
-    use zingo_netutils::Indexer;
-    let mut indexer = zingo_netutils::GrpcIndexer::new(uri.clone())
+    use lightwallet_grpc_client::Indexer;
+    let mut indexer = lightwallet_grpc_client::GrpcIndexer::new(uri.clone())
         .await
         .map_err(|e| anyhow!("could not connect to indexer: {e}"))?;
     let info = indexer
@@ -620,9 +621,9 @@ fn indexer_probe_error<E: std::fmt::Display>(err: &E) -> anyhow::Error {
 /// plausible ones all map to `None` and callers judge "chain too short" from the tip
 /// first, never from these codes alone. Anything else is a real probe failure.
 async fn fetch_block_hash(uri: &http::Uri, height: u32) -> Result<Option<String>> {
+    use lightwallet_grpc_client::{lightwallet_protocol::BlockId, Indexer};
     use tonic::Code;
-    use zingo_netutils::{lightwallet_protocol::BlockId, Indexer};
-    let mut indexer = zingo_netutils::GrpcIndexer::new(uri.clone())
+    let mut indexer = lightwallet_grpc_client::GrpcIndexer::new(uri.clone())
         .await
         .map_err(|e| anyhow!("could not connect to indexer: {e}"))?;
     let block_id = BlockId {
@@ -743,7 +744,7 @@ impl WalletService {
                 any_encrypted = true;
                 continue;
             }
-            match wallet.open(None).await {
+            match wallet.open(Unlock::Plaintext).await {
                 Ok(()) => {
                     tracing::info!(id = %wallet.id, "loaded plaintext wallet from disk");
                     // Prime the read cache before the sync loop starts contending
@@ -1256,28 +1257,21 @@ impl WalletService {
         let _ = std::fs::remove_file(&wallet_paths.notified_file);
         wallet_paths.ensure_dirs()?;
 
-        let config = client_config(
+        // `create` writes the wallet file before it returns, so a caller can rely
+        // on the wallet existing the moment import returns.
+        let client = LightClient::create(
+            FileStore::new(wallet_paths.wallet_file()),
             chain,
-            &meta.indexer_uri,
-            wallet_paths.wallet_dir.clone(),
+            indexer_uri,
             WalletConfig::Ufvk {
                 ufvk: args.ufvk,
-                birthday,
+                birthday: Birthday::Height(birthday),
                 wallet_settings: wallet_settings(),
             },
-        );
-        let mut client = LightClient::new(
-            config,
-            true,
-            Some(EncryptionConfig::new(String::clone(&passphrase))),
+            Encryption::Passphrase(EncryptionConfig::new(String::clone(&passphrase))),
         )
         .await
         .map_err(|e| anyhow!("client creation failed: {e:?}"))?;
-
-        // Flush the freshly-built wallet to disk and block until the file lands,
-        // so a caller can rely on the wallet existing the moment import returns.
-        client.save_task().await;
-        client.wait_for_save().await;
 
         meta.save(&wallet_paths.meta_file)?;
         let wallet = Arc::new(LoadedWallet::new(id.clone(), wallet_paths, meta));
@@ -1321,10 +1315,7 @@ impl WalletService {
             {
                 continue;
             }
-            match wallet
-                .open(Some(EncryptionConfig::new(passphrase.to_owned())))
-                .await
-            {
+            match wallet.open(Unlock::Passphrase(passphrase.to_owned())).await {
                 Ok(()) => opened.push(wallet),
                 Err(e) => failed.push((wallet, e)),
             }
@@ -2555,7 +2546,7 @@ fn chain_of(network: Network) -> ChainType {
     match network {
         Network::Mainnet => ChainType::Mainnet,
         Network::Testnet => ChainType::Testnet,
-        Network::Regtest => ChainType::Regtest(ActivationHeights::default()),
+        Network::Regtest => ChainType::Regtest(REGTEST_NETWORK),
     }
 }
 
@@ -2665,7 +2656,7 @@ fn clean_memo(memo: &Option<String>) -> Option<String> {
 }
 
 /// Flatten a transaction's shielded notes and transparent coins into one list the
-/// GUI groups by direction. zingolib exposes memos per Note (not per transaction)
+/// GUI groups by direction. ekdromos exposes memos per Note (not per transaction)
 /// across four shielded vectors; transparent coins carry value but no memo. Sent
 /// outputs keep their recipient address, preferring the unified address the user
 /// sent to over the per-pool receiver.
@@ -3111,6 +3102,7 @@ mod tests {
         ));
     }
 
+    use lightwallet_grpc_client::chain_router::SourceError;
     use pepper_sync::error::{ServerError, SyncError};
 
     // The error type is generic over the wallet error; String stands in for it here,
@@ -3120,11 +3112,11 @@ mod tests {
     #[test]
     fn request_failed_is_unreachable() {
         let unavailable: TestSyncError =
-            ServerError::RequestFailed(tonic::Status::unavailable("down")).into();
+            ServerError::RequestFailed(SourceError::Unavailable("down".into())).into();
         assert!(is_unreachable(&unavailable));
 
         let timeout: TestSyncError =
-            ServerError::RequestFailed(tonic::Status::deadline_exceeded("timeout")).into();
+            ServerError::RequestFailed(SourceError::Timeout("timeout".into())).into();
         assert!(is_unreachable(&timeout));
     }
 
@@ -3388,7 +3380,7 @@ mod tests {
     }
 
     // A real mainnet UFVK, derived from fixed entropy so the encoding is one
-    // zingolib will load rather than a structurally-valid dummy.
+    // ekdromos will load rather than a structurally-valid dummy.
     fn sample_ufvk() -> String {
         use zcash_client_backend::keys::UnifiedSpendingKey;
         let usk = UnifiedSpendingKey::from_seed(&ChainType::Mainnet, &[7u8; 32], AccountId::ZERO)
@@ -3423,17 +3415,19 @@ mod tests {
         let (service, wallet) =
             service_with_spy("export-roundtrip", Arc::new(SpyNotifier::new()), 100).await;
         let ufvk = sample_ufvk();
-        let config = client_config(
+        let client = LightClient::create(
+            FileStore::new(wallet.paths.wallet_file()),
             ChainType::Mainnet,
-            "https://zec.rocks:443",
-            wallet.paths.wallet_dir.clone(),
+            parse_indexer_uri("https://zec.rocks:443"),
             WalletConfig::Ufvk {
                 ufvk: ufvk.clone(),
-                birthday: 419_200,
+                birthday: Birthday::Height(419_200),
                 wallet_settings: wallet_settings(),
             },
-        );
-        let client = LightClient::new(config, true, None).await.unwrap();
+            Encryption::None,
+        )
+        .await
+        .unwrap();
         *wallet.client.lock().await = Some(client);
         *service.session_passphrase.lock().await = Some(Zeroizing::new("correct horse".into()));
 
@@ -3442,6 +3436,90 @@ mod tests {
             ufvk
         );
         assert!(ufvk.starts_with("uview1"));
+    }
+
+    // The fixtures were written by v0.0.4 (zingolib 35c73c28) for `sample_ufvk`,
+    // the encrypted one with the passphrase "correct horse".
+    async fn wallet_from_v004(name: &str, fixture: &[u8], encrypted: bool) -> Arc<LoadedWallet> {
+        let (_, wallet) = service_with_spy(name, Arc::new(SpyNotifier::new()), 100).await;
+        wallet.meta.write().await.encrypted = encrypted;
+        std::fs::write(wallet.paths.wallet_dir.join("zingo-wallet.dat"), fixture).unwrap();
+        wallet
+    }
+
+    async fn opened_ufvk(wallet: &LoadedWallet) -> String {
+        let guard = wallet.client.lock().await;
+        let client = guard.as_ref().unwrap();
+        let store = client.wallet().read().await;
+        UnifiedFullViewingKey::try_from(&store.unified_key_store[&AccountId::ZERO])
+            .unwrap()
+            .encode(&client.chain_type())
+    }
+
+    #[tokio::test]
+    async fn an_encrypted_wallet_file_from_v004_still_opens() {
+        let fixture = include_bytes!("../tests/fixtures/v0.0.4-encrypted.dat");
+        let wallet = wallet_from_v004("v004-encrypted", fixture, true).await;
+
+        assert!(wallet
+            .open(Unlock::Passphrase("wrong".into()))
+            .await
+            .is_err());
+        assert!(wallet.open(Unlock::Plaintext).await.is_err());
+        wallet
+            .open(Unlock::Passphrase("correct horse".into()))
+            .await
+            .unwrap();
+        assert!(wallet.paths.wallet_file().ends_with("wallet/wallet.dat"));
+        assert!(!wallet.paths.wallet_dir.join("zingo-wallet.dat").exists());
+        assert_eq!(opened_ufvk(&wallet).await, sample_ufvk());
+    }
+
+    #[tokio::test]
+    async fn a_plaintext_wallet_file_from_v004_still_opens() {
+        let fixture = include_bytes!("../tests/fixtures/v0.0.4-plaintext.dat");
+        let wallet = wallet_from_v004("v004-plaintext", fixture, false).await;
+
+        wallet.open(Unlock::Plaintext).await.unwrap();
+        assert_eq!(opened_ufvk(&wallet).await, sample_ufvk());
+    }
+
+    #[tokio::test]
+    async fn a_wallet_survives_a_restart_and_a_remove_wipes_it() {
+        let paths = test_paths("restart-remove");
+        let service = WalletService::load(paths.clone(), Arc::new(NullNotifier))
+            .await
+            .unwrap();
+        let mut meta = meta_with_target(100);
+        meta.indexer_uri = "http://127.0.0.1:1".into();
+        let wallet = register(&service, "w1", meta).await;
+        let file = wallet.paths.wallet_file();
+        let client = LightClient::create(
+            FileStore::new(wallet.paths.wallet_file()),
+            ChainType::Mainnet,
+            parse_indexer_uri("https://zec.rocks:443"),
+            WalletConfig::Ufvk {
+                ufvk: sample_ufvk(),
+                birthday: Birthday::Height(419_200),
+                wallet_settings: wallet_settings(),
+            },
+            Encryption::None,
+        )
+        .await
+        .unwrap();
+        assert!(file.exists());
+        drop(client);
+        drop(service);
+
+        let service = WalletService::load(paths, Arc::new(NullNotifier))
+            .await
+            .unwrap();
+        let wallet = service.wallet("w1").await.unwrap();
+        assert!(wallet.is_open().await);
+        assert_eq!(opened_ufvk(&wallet).await, sample_ufvk());
+
+        service.remove("w1", None).await.unwrap();
+        assert!(!file.exists());
     }
 
     fn cached_note() -> WalletNote {
@@ -3713,8 +3791,8 @@ mod tests {
         assert!(!service.session_locked());
     }
 
-    use zingolib::wallet::summary::data::{BasicNoteSummary, SendType};
-    use zingolib_common::status::ConfirmationStatus;
+    use ekdromos::wallet::summary::data::{BasicNoteSummary, SendType};
+    use ekdromos_common::status::ConfirmationStatus;
 
     fn txid(byte: u8) -> TxId {
         TxId::from_bytes([byte; 32])

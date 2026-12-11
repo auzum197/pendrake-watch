@@ -11,12 +11,13 @@
 //!   wallets/
 //!     <id>/
 //!       meta.json
-//!       wallet/           # zingolib wallet dir
+//!       wallet/
+//!         wallet.dat      # the ekdromos wallet file
 //!       notified.json     # per-wallet seen-set
 //! ```
 //!
 //! A legacy single-wallet tree (`meta.json` + `wallet/` at the data root) is
-//! migrated once into `wallets/<id>/` on startup. zingolib owns the wallet file
+//! migrated once into `wallets/<id>/` on startup. ekdromos owns the wallet file
 //! inside `wallet_dir`. `meta.json` is plaintext and holds nothing secret; the
 //! viewing key lives only inside the encrypted wallet file (docs/adr/0003).
 
@@ -25,6 +26,9 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use pendrake_ipc::{ImportType, Network, ViewMode};
 use serde::{Deserialize, Serialize};
+
+const WALLET_FILE_NAME: &str = "wallet.dat";
+const LEGACY_WALLET_FILE_NAME: &str = "zingo-wallet.dat";
 
 #[derive(Clone)]
 pub struct Paths {
@@ -41,7 +45,7 @@ pub struct Paths {
     pub selected_id_file: PathBuf,
     /// Set when this `Paths` is scoped to a wallet via [`Self::for_wallet`].
     pub wallet_id: Option<String>,
-    /// zingolib wallet directory for the scoped wallet.
+    /// Directory holding the scoped wallet's file.
     pub wallet_dir: PathBuf,
     pub meta_file: PathBuf,
     /// Txids already notified for this wallet.
@@ -88,6 +92,22 @@ impl Paths {
             notified_file: dir.join("notified.json"),
             ..self.clone()
         }
+    }
+
+    pub fn wallet_file(&self) -> PathBuf {
+        self.wallet_dir.join(WALLET_FILE_NAME)
+    }
+
+    /// Rename a wallet file written by v0.0.4 or earlier, which used the library's
+    /// old default name. A file already at the current name is never replaced.
+    pub fn migrate_wallet_file(&self) -> Result<()> {
+        let legacy = self.wallet_dir.join(LEGACY_WALLET_FILE_NAME);
+        let file = self.wallet_file();
+        if legacy.exists() && !file.exists() {
+            std::fs::rename(&legacy, &file)
+                .with_context(|| format!("renaming {}", legacy.display()))?;
+        }
+        Ok(())
     }
 
     pub fn ensure_dirs(&self) -> Result<()> {
@@ -313,6 +333,24 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
 
     use super::Paths;
+
+    #[test]
+    fn a_legacy_wallet_file_is_renamed_once_and_never_replaces_a_current_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::with_root(dir.path().to_path_buf()).for_wallet("w1");
+        paths.ensure_dirs().unwrap();
+        let legacy = paths.wallet_dir.join("zingo-wallet.dat");
+
+        std::fs::write(&legacy, b"old").unwrap();
+        paths.migrate_wallet_file().unwrap();
+        assert!(!legacy.exists());
+        assert_eq!(std::fs::read(paths.wallet_file()).unwrap(), b"old");
+
+        std::fs::write(&legacy, b"stray").unwrap();
+        paths.migrate_wallet_file().unwrap();
+        assert!(legacy.exists());
+        assert_eq!(std::fs::read(paths.wallet_file()).unwrap(), b"old");
+    }
 
     #[test]
     fn the_data_dir_is_owner_only() {

@@ -1,7 +1,7 @@
 # Maintainer: Dario Paz <dorianvp@zingolabs.org>
 #
 # Repackages the .deb from the GitHub release instead of building from source.
-# The daemon links a patched zingolib pulled from git during the Rust build,
+# The daemon links a patched ekdromos pulled from git during the Rust build,
 # which an offline makepkg build() cannot fetch, and that build is long enough
 # that a second copy per release is not worth the CI time. The binaries are
 # the same ones every other Linux user runs.

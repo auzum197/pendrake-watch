@@ -1,4 +1,4 @@
-//! Pendrake core over zingolib: watch-only wallet construction, the
+//! Pendrake core over ekdromos: watch-only wallet construction, the
 //! wallet-file lifecycle, the sync loop that feeds notifications, and the IPC
 //! server the GUI connects to. OS notification delivery lives in the host.
 
