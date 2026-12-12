@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import {
+  IconAlertTriangle,
   IconArrowDownLeft,
   IconChevronRight,
   IconEyeOff,
@@ -234,6 +235,15 @@ export function AddressPanel({
             />
           </div>
           <CopyAddress address={shown.address} className="address-key" />
+          {shown.kind === "transparent" && (
+            <p className="flex items-center gap-2 text-xs text-muted-foreground">
+              <IconAlertTriangle
+                aria-hidden
+                className="size-3.5 text-amber-400"
+              />
+              Legacy address, not post-quantum secure
+            </p>
+          )}
 
           <AddressFacts address={shown} onPayments={onPayments} />
         </div>

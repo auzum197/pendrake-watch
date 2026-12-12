@@ -6,6 +6,10 @@ Pendrake moved to the ekdromos release that builds on zakura-common 7.0.0-alpha.
 
 A new unified address now carries the Orchard receiver only. The Sapling pool takes no new value from NU8 (ZIP 219), and ekdromos refuses a Sapling receiver in a new address once NU8 is active, so the New address dialog lost its Orchard and Sapling switches and `new_address` lost the two fields. Addresses made earlier keep their Sapling receiver, and the Wallet still scans Sapling notes and shows the Sapling balance.
 
+The Addresses view now says Shielded where it said Unified, on the tab, in the New address dialog and in the address panel. The wire kind is still `unified`.
+
+A transparent address is a legacy one: it is not post-quantum secure, and a full viewing key cannot carry a post-quantum item, so Pendrake cannot make a better one. Selecting Transparent in the New address dialog now covers the form with that explanation, and the form comes back after "I understand". The accept lasts until the dialog closes. The panel of an existing transparent address carries one line that says the same.
+
 A UFVK with a P2SH viewing item (ZIP 316 Revision 2) reports the transparent Pool.
 
 ---

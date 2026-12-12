@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { IconPlus } from "@tabler/icons-react";
+import { IconAlertTriangle, IconPlus } from "@tabler/icons-react";
 import { Segmented } from "@/components/app/segmented/segmented";
 import {
   AlertDialog,
@@ -52,6 +52,8 @@ export function NewAddressDialog({
   const [kind, setKind] = useState(initialKind);
   const [tex, setTex] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [accepted, setAccepted] = useState(false);
+  const gated = kind === "transparent" && !accepted;
   const [wasOpen, setWasOpen] = useState(open);
 
   if (open !== wasOpen) {
@@ -59,6 +61,7 @@ export function NewAddressDialog({
     if (open) {
       setKind(initialKind);
       setLabel("");
+      setAccepted(false);
     }
   }
 
@@ -73,7 +76,7 @@ export function NewAddressDialog({
           <AlertDialogTitle>New address</AlertDialogTitle>
         </AlertDialogHeader>
 
-        <div className="flex flex-col gap-6">
+        <div inert={gated} className="flex flex-col gap-6">
           <div className="flex flex-col gap-2">
             <Label htmlFor={labelId}>Label</Label>
             <Input
@@ -104,7 +107,7 @@ export function NewAddressDialog({
           </div>
         </div>
 
-        <AlertDialogFooter>
+        <AlertDialogFooter inert={gated}>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
           <Button
             disabled={busy}
@@ -116,6 +119,36 @@ export function NewAddressDialog({
             Create
           </Button>
         </AlertDialogFooter>
+
+        {kind === "transparent" && (
+          <section inert={!gated} className="address-new-cover">
+            <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
+              <IconAlertTriangle
+                aria-hidden
+                className="size-7 text-amber-400"
+                stroke={1.5}
+              />
+              <h3 className="font-heading text-base font-semibold text-balance">
+                Transparent addresses are legacy
+              </h3>
+              <p className="flex flex-col text-sm leading-relaxed text-muted-foreground">
+                <span>They are not post-quantum secure.</span>
+                <span className="text-balance">
+                  Pendrake cannot make a{" "}
+                  <span className="whitespace-nowrap">post-quantum</span>{" "}
+                  address from a viewing key.
+                </span>
+                <span>A wallet that holds the seed can.</span>
+              </p>
+            </div>
+            <AlertDialogFooter>
+              <Button variant="outline" onClick={() => setKind("unified")}>
+                Use shielded
+              </Button>
+              <Button onClick={() => setAccepted(true)}>I understand</Button>
+            </AlertDialogFooter>
+          </section>
+        )}
       </AlertDialogContent>
     </AlertDialog>
   );
