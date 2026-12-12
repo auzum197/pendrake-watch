@@ -4,7 +4,7 @@
 
 Pendrake moved to the ekdromos release that builds on zakura-common 7.0.0-alpha.8, which adds NU8. NU8 is active on testnet from height 4,726,000 and has no mainnet height yet. The wallet file layout did not change.
 
-A new unified address now carries the Orchard receiver only. The Sapling pool takes no new value from NU8 (ZIP 219), and ekdromos refuses a Sapling receiver in a new address once NU8 is active, so the New address dialog lost its Orchard and Sapling switches and `new_address` lost the two fields. Addresses made earlier keep their Sapling receiver, and the Wallet still scans Sapling notes and shows the Sapling balance.
+A new unified address now carries the Orchard receiver only. The Sapling pool takes no new value from NU8 (ZIP 219), and ekdromos refuses a Sapling receiver in a new address once NU8 is active, so the Orchard and Sapling switches in the New address dialog are locked, Orchard on and Sapling off, and `new_address` lost the two fields. Addresses made earlier keep their Sapling receiver, and the Wallet still scans Sapling notes and shows the Sapling balance.
 
 The Addresses view now says Shielded where it said Unified, on the tab, in the New address dialog and in the address panel. The wire kind is still `unified`.
 

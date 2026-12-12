@@ -48,6 +48,8 @@ export function NewAddressDialog({
 }) {
   const labelId = useId();
   const texId = useId();
+  const orchardId = useId();
+  const saplingId = useId();
   const [label, setLabel] = useState("");
   const [kind, setKind] = useState(initialKind);
   const [tex, setTex] = useState(false);
@@ -95,17 +97,33 @@ export function NewAddressDialog({
             options={KINDS}
           />
 
-          <div className="flex h-6 items-center justify-between">
+          <div className="flex h-16 flex-col gap-4">
             {kind === "unified" ? (
               <>
-                <span className="text-sm font-medium">Receiver</span>
-                <span className="text-sm text-pool-orchard">Orchard</span>
+                <div className="flex h-6 items-center justify-between">
+                  <Label
+                    htmlFor={orchardId}
+                    className="text-pool-orchard opacity-50"
+                  >
+                    Orchard
+                  </Label>
+                  <Switch id={orchardId} checked disabled />
+                </div>
+                <div className="flex h-6 items-center justify-between">
+                  <Label
+                    htmlFor={saplingId}
+                    className="text-pool-sapling opacity-50"
+                  >
+                    Sapling
+                  </Label>
+                  <Switch id={saplingId} checked={false} disabled />
+                </div>
               </>
             ) : (
-              <>
+              <div className="flex h-6 items-center justify-between">
                 <Label htmlFor={texId}>TEX</Label>
                 <Switch id={texId} checked={tex} onCheckedChange={setTex} />
-              </>
+              </div>
             )}
           </div>
         </div>
