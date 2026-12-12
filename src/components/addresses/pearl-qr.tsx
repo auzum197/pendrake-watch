@@ -149,16 +149,12 @@ function engrave(address: string, size: number, logo: HTMLImageElement) {
   );
 }
 
-type Plate = { mask: string; finish: HTMLImageElement };
-
-async function prepare(file: File): Promise<Plate> {
+async function prepare(file: File) {
   const { pngBlob } = await toProcessedLiquidMetal(file);
   const processed = URL.createObjectURL(pngBlob);
   const finish = await loadImage(processed);
   URL.revokeObjectURL(processed);
-  const mask = URL.createObjectURL(file);
-  await loadImage(mask);
-  return { mask, finish };
+  return finish;
 }
 
 function blankPlate(size: number) {
@@ -185,11 +181,10 @@ export async function warmPearlQr(size: number) {
   warmed = true;
   void dragonLogo();
   const plate = await prepare(await blankPlate(size));
-  URL.revokeObjectURL(plate.mask);
   const mount = new ShaderMount(
     document.createElement("div"),
     liquidMetalFragmentShader,
-    { ...FINISH, u_image: plate.finish },
+    { ...FINISH, u_image: plate },
     undefined,
     0,
     FRAME,
@@ -214,25 +209,25 @@ export function PearlQr({ address, size }: { address: string; size: number }) {
     let mask = "";
 
     async function build() {
-      const plate = await prepare(
-        await engrave(address, size, await dragonLogo()),
-      );
-      mask = plate.mask;
+      const file = await engrave(address, size, await dragonLogo());
+      const plate = await prepare(file);
+      mask = URL.createObjectURL(file);
+      await loadImage(mask);
       return plate;
     }
 
     build().then((plate) => {
       if (gone) {
-        URL.revokeObjectURL(plate.mask);
+        URL.revokeObjectURL(mask);
         return;
       }
-      plateEl.style.maskImage = `url(${plate.mask})`;
+      plateEl.style.maskImage = `url(${mask})`;
       const animate = animationsEnabled();
       const from = animate ? FRAME - SETTLE_SPAN : FRAME;
       mount = new ShaderMount(
         host,
         liquidMetalFragmentShader,
-        { ...FINISH, u_image: plate.finish },
+        { ...FINISH, u_image: plate },
         undefined,
         0,
         from,

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from "react";
+import { useState } from "react";
 import { AddressList } from "@/components/addresses/address-list";
 import { AddressPanel } from "@/components/addresses/address-panel";
 import { AddressTabs } from "@/components/addresses/address-tabs";
@@ -17,30 +17,18 @@ import {
 } from "@/lib/ipc";
 import "@/components/addresses/addresses.css";
 
-type Selection = { id: string; row: HTMLElement };
-
 export function AddressesPage() {
   const { addresses } = useWalletData();
   const [kind, setKind] = useState<AddressKind>("unified");
-  const [selection, setSelection] = useState<Selection | null>(null);
-  const [pending, setPending] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [creating, setCreating] = useState(false);
 
   const listed = addresses.filter((a) => a.kind === kind);
-  const selected = listed.find((a) => a.id === selection?.id) ?? null;
+  const selected = listed.find((a) => a.id === selectedId) ?? null;
 
-  useLayoutEffect(() => {
-    if (!pending) return;
-    const row = document.querySelector<HTMLElement>(
-      `[data-address-id="${pending}"] > button`,
-    );
-    if (!row) return;
-    setSelection({ id: pending, row });
-    setPending(null);
-  }, [pending, listed.length]);
-
-  function select(address: WalletAddress, row: HTMLElement) {
-    setSelection(selected?.id === address.id ? null : { id: address.id, row });
+  function select(address: WalletAddress) {
+    setSelectedId(selected?.id === address.id ? null : address.id);
   }
 
   async function create(spec: NewAddress) {
@@ -48,7 +36,7 @@ export function AddressesPage() {
       const made = await newAddress(spec);
       setCreating(false);
       setKind(made.kind);
-      setPending(made.id);
+      setSelectedId(made.id);
       reloadWalletData();
     } catch (e) {
       appToast.error("Couldn't make the address", String(e));
@@ -79,17 +67,18 @@ export function AddressesPage() {
             addresses={listed}
             selected={selected?.id ?? null}
             onSelect={select}
+            onAnchor={setAnchor}
           />
         </div>
       </div>
 
       <AddressPanel
-        address={selected}
-        anchor={selected ? (selection?.row ?? null) : null}
+        address={anchor ? selected : null}
+        anchor={anchor}
         onLabel={(label) => {
           if (selected) void rename(selected.id, label);
         }}
-        onClose={() => setSelection(null)}
+        onClose={() => setSelectedId(null)}
       />
 
       <NewAddressDialog

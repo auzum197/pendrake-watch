@@ -8,11 +8,13 @@ export function AddressList({
   addresses,
   selected,
   onSelect,
+  onAnchor,
 }: {
   kind: AddressKind;
   addresses: WalletAddress[];
   selected: string | null;
-  onSelect: (address: WalletAddress, row: HTMLElement) => void;
+  onSelect: (address: WalletAddress) => void;
+  onAnchor: (row: HTMLElement | null) => void;
 }) {
   const masked = useMasked();
   const unified = kind === "unified";
@@ -34,7 +36,6 @@ export function AddressList({
           <li
             key={entry.id}
             data-on={selected === entry.id}
-            data-address-id={entry.id}
             data-masked={masked}
             className={`address-row ${cols} h-12 border-b border-border`}
           >
@@ -42,7 +43,8 @@ export function AddressList({
               type="button"
               aria-label={`Address ${i + 1}`}
               aria-pressed={selected === entry.id}
-              onClick={(e) => onSelect(entry, e.currentTarget)}
+              ref={selected === entry.id ? onAnchor : undefined}
+              onClick={() => onSelect(entry)}
             />
             <span className="font-mono tabular-nums text-muted-foreground">
               {i + 1}

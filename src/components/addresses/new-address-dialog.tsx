@@ -172,13 +172,11 @@ export function NewAddressDialog({
           <AlertDialogCancel>Cancel</AlertDialogCancel>
           <Button
             disabled={busy}
-            onClick={async () => {
+            onClick={() => {
               setBusy(true);
-              try {
-                await onCreate({ kind, orchard, sapling, tex, label });
-              } finally {
-                setBusy(false);
-              }
+              void onCreate({ kind, orchard, sapling, tex, label }).finally(
+                () => setBusy(false),
+              );
             }}
           >
             Create

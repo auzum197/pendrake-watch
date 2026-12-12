@@ -77,6 +77,86 @@ function AddressLabel({
   );
 }
 
+function QrWell({
+  address,
+  masked,
+  open,
+  onToggle,
+}: {
+  address: string;
+  masked: boolean;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <div className="address-well-frame">
+      <button
+        type="button"
+        disabled={masked}
+        aria-label={masked ? "Hidden" : open ? "Hide QR code" : "Show QR code"}
+        aria-pressed={open}
+        onClick={onToggle}
+        className="address-well flex aspect-square w-full items-center justify-center overflow-hidden rounded-2xl enabled:cursor-pointer"
+      >
+        {open ? (
+          <PearlQr address={address} size={QR_SIZE} />
+        ) : masked ? (
+          <IconEyeOff className="size-10" stroke={1.5} />
+        ) : (
+          <IconQrcode className="size-10" stroke={1.5} />
+        )}
+      </button>
+    </div>
+  );
+}
+
+function AddressFacts({ address }: { address: WalletAddress }) {
+  return (
+    <div className="-mb-2.5 flex flex-col">
+      <ul className="address-groove py-1">
+        {address.receivers.map((receiver) => (
+          <li
+            key={receiver.pool}
+            className={`flex items-center justify-between py-1.5 ${receiver.received === 0 ? "opacity-40" : ""}`}
+          >
+            <span className={POOL_TEXT[receiver.pool]}>
+              {POOL_LABEL[receiver.pool]}
+            </span>
+            {receiver.received > 0 && (
+              <span
+                aria-label={`Received ${receiver.received} times`}
+                className="flex items-center gap-1 font-mono tabular-nums"
+              >
+                <IconArrowDownLeft
+                  aria-hidden
+                  className="size-3.5 opacity-60"
+                />
+                <DiscreetValue kind="block">
+                  {String(receiver.received)}
+                </DiscreetValue>
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+      <button
+        type="button"
+        disabled
+        className="address-groove flex items-center justify-between py-2.5 opacity-40"
+      >
+        Received payments
+        <IconChevronRight className="size-4" />
+      </button>
+      {address.firstReceived !== null && (
+        <div className="address-groove flex justify-between gap-4 py-2.5">
+          <span className="opacity-60">First received</span>
+          <ReceivedDate time={address.firstReceived} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function AddressPanel({
   address,
   anchor,
@@ -125,26 +205,12 @@ export function AddressPanel({
             </button>
           </header>
 
-          <div className="address-well-frame">
-            <button
-              type="button"
-              disabled={masked}
-              aria-label={
-                masked ? "Hidden" : qrOpen ? "Hide QR code" : "Show QR code"
-              }
-              aria-pressed={qrOpen}
-              onClick={() => setQrFor(qrOpen ? null : shown.address)}
-              className="address-well flex aspect-square w-full items-center justify-center overflow-hidden rounded-2xl enabled:cursor-pointer"
-            >
-              {qrOpen ? (
-                <PearlQr address={shown.address} size={QR_SIZE} />
-              ) : masked ? (
-                <IconEyeOff className="size-10" stroke={1.5} />
-              ) : (
-                <IconQrcode className="size-10" stroke={1.5} />
-              )}
-            </button>
-          </div>
+          <QrWell
+            address={shown.address}
+            masked={masked}
+            open={qrOpen}
+            onToggle={() => setQrFor(qrOpen ? null : shown.address)}
+          />
 
           <div className="flex flex-col gap-1.5">
             {onLabel && (
@@ -161,48 +227,7 @@ export function AddressPanel({
           </div>
           <CopyAddress address={shown.address} className="address-key" />
 
-          <div className="-mb-2.5 flex flex-col">
-            <ul className="address-groove py-1">
-              {shown.receivers.map((receiver) => (
-                <li
-                  key={receiver.pool}
-                  className={`flex items-center justify-between py-1.5 ${receiver.received === 0 ? "opacity-40" : ""}`}
-                >
-                  <span className={POOL_TEXT[receiver.pool]}>
-                    {POOL_LABEL[receiver.pool]}
-                  </span>
-                  {receiver.received > 0 && (
-                    <span
-                      aria-label={`Received ${receiver.received} times`}
-                      className="flex items-center gap-1 font-mono tabular-nums"
-                    >
-                      <IconArrowDownLeft
-                        aria-hidden
-                        className="size-3.5 opacity-60"
-                      />
-                      <DiscreetValue kind="block">
-                        {String(receiver.received)}
-                      </DiscreetValue>
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ul>
-            <button
-              type="button"
-              disabled
-              className="address-groove flex items-center justify-between py-2.5 opacity-40"
-            >
-              Received payments
-              <IconChevronRight className="size-4" />
-            </button>
-            {shown.firstReceived !== null && (
-              <div className="address-groove flex justify-between gap-4 py-2.5">
-                <span className="opacity-60">First received</span>
-                <ReceivedDate time={shown.firstReceived} />
-              </div>
-            )}
-          </div>
+          <AddressFacts address={shown} />
         </div>
       )}
     </PointerSurface>
