@@ -150,7 +150,7 @@ export function NewAddressDialog({
                 stroke={1.5}
               />
               <h3 className="font-heading text-base font-semibold text-balance">
-                Transparent addresses are legacy
+                Transparent addresses are unsafe
               </h3>
               <p className="flex flex-col text-sm leading-relaxed text-muted-foreground">
                 <span>They are not post-quantum secure.</span>
