@@ -3,11 +3,11 @@ import { createPortal } from "react-dom";
 import { useNavigate } from "@tanstack/react-router";
 import {
   IconActivity,
+  IconCashBanknote,
   IconHelpCircle,
   IconHome,
   IconLayoutSidebar,
   IconLayoutSidebarFilled,
-  IconListDetails,
   IconLogout,
   IconQrcode,
   IconSettings,
@@ -346,7 +346,7 @@ function NotesNavItem({
       className={`flex flex-col ${animate ? "nav-reveal" : ""} ${state}`}
     >
       <NavItem
-        Icon={IconListDetails}
+        Icon={IconCashBanknote}
         label="Notes"
         rail={rail}
         active={active}
