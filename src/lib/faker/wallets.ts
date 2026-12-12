@@ -467,6 +467,7 @@ export function buildAddresses(identity: Identity, txs: Tx[]): WalletAddress[] {
         : transparentAddress(r, identity.network),
     receivers: pools.map((pool) => ({ pool, received: 0 })),
     firstReceived: null,
+    txids: [],
   });
   const unified = Array.from({ length: UNIFIED_ADDRESSES }, (_, i) =>
     entry("unified", i, i % 2 === 0 ? shielded : shielded.slice(0, 1)),
@@ -495,6 +496,8 @@ export function buildAddresses(identity: Identity, txs: Tx[]): WalletAddress[] {
       if (targets.length === 0) continue;
       const { address, receiver } = pick.pick(targets);
       receiver.received += 1;
+      if (address.txids[address.txids.length - 1] !== tx.txid)
+        address.txids.push(tx.txid);
       if (tx.status !== "confirmed") continue;
       address.firstReceived = Math.min(
         address.firstReceived ?? tx.datetime,
@@ -569,6 +572,7 @@ export function madeAddress(
     tex: false,
     receivers: pools.map((pool) => ({ pool, received: 0 })),
     firstReceived: null,
+    txids: [],
   };
 }
 

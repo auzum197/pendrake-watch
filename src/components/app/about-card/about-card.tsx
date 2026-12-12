@@ -6,14 +6,16 @@ import {
   IconCopy,
   IconHeartFilled,
 } from "@tabler/icons-react";
-import { QRCodeSVG } from "qrcode.react";
 import appIcon from "@/assets/app-icon.png";
 import wordmark from "@/assets/pendrake-wordmark.png";
+import { PearlQr } from "@/components/addresses/pearl-qr";
 import { animationsEnabled } from "@/lib/motion";
-import { abbreviate, MARK, paymentUri, SUPPORT_ADDRESS } from "@/lib/support";
+import { abbreviate, MARK, SUPPORT_ADDRESS } from "@/lib/support";
 import "./about-card.css";
 
 type Face = "about" | "support";
+
+const QR_SIZE = 232;
 
 // The About contents: the macOS app icon, the wordmark, a one-line description, and
 // the credits. Rendered standalone inside its own window (see about-window.tsx). The
@@ -102,19 +104,14 @@ function SupportFace({
   address: string;
   hidden: boolean;
 }) {
+  const [opened, setOpened] = useState(!hidden);
+  if (!hidden && !opened) setOpened(true);
+
   return (
     <section className="about-face" data-hidden={hidden} inert={hidden}>
       <h2 className="support-title">Support Pendrake</h2>
       <div className="support-qr mt-5">
-        <QRCodeSVG
-          value={paymentUri(address)}
-          size={152}
-          level="M"
-          marginSize={0}
-          fgColor="#101012"
-          bgColor="#ffffff"
-          title="Zcash payment QR for Pendrake"
-        />
+        {opened && <PearlQr address={address} size={QR_SIZE} />}
       </div>
       <CopyAddress address={address} />
     </section>

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { getRouteApi } from "@tanstack/react-router";
 import { AddressList } from "@/components/addresses/address-list";
 import { AddressPanel } from "@/components/addresses/address-panel";
 import { AddressTabs } from "@/components/addresses/address-tabs";
@@ -17,26 +18,39 @@ import {
 } from "@/lib/ipc";
 import "@/components/addresses/addresses.css";
 
+const route = getRouteApi("/app/addresses");
+
 export function AddressesPage() {
   const { addresses } = useWalletData();
-  const [kind, setKind] = useState<AddressKind>("unified");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const search = route.useSearch();
+  const navigate = route.useNavigate();
+  const kind = search.kind ?? "unified";
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [creating, setCreating] = useState(false);
 
   const listed = addresses.filter((a) => a.kind === kind);
-  const selected = listed.find((a) => a.id === selectedId) ?? null;
+  const selected = listed.find((a) => a.id === search.address) ?? null;
+
+  function show(kind: AddressKind, address?: string) {
+    void navigate({
+      search: {
+        kind: kind === "transparent" ? kind : undefined,
+        address,
+      },
+      replace: true,
+      resetScroll: false,
+    });
+  }
 
   function select(address: WalletAddress) {
-    setSelectedId(selected?.id === address.id ? null : address.id);
+    show(kind, selected?.id === address.id ? undefined : address.id);
   }
 
   async function create(spec: NewAddress) {
     try {
       const made = await newAddress(spec);
       setCreating(false);
-      setKind(made.kind);
-      setSelectedId(made.id);
+      show(made.kind, made.id);
       reloadWalletData();
     } catch (e) {
       appToast.error("Couldn't make the address", String(e));
@@ -59,7 +73,7 @@ export function AddressesPage() {
 
         <div className="flex flex-col gap-4">
           <div className="relative">
-            <AddressTabs kind={kind} onChange={setKind} />
+            <AddressTabs kind={kind} onChange={(next) => show(next)} />
             <NewAddressButton onClick={() => setCreating(true)} />
           </div>
           <AddressList
@@ -78,7 +92,14 @@ export function AddressesPage() {
         onLabel={(label) => {
           if (selected) void rename(selected.id, label);
         }}
-        onClose={() => setSelectedId(null)}
+        onPayments={() => {
+          if (selected)
+            void navigate({
+              to: "/addresses/$addressId/payments",
+              params: { addressId: selected.id },
+            });
+        }}
+        onClose={() => show(kind)}
       />
 
       <NewAddressDialog

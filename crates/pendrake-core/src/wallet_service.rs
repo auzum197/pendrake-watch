@@ -1162,6 +1162,7 @@ impl WalletService {
                 .into_iter()
                 .map(|n| Receipt {
                     recipient: n.note().recipient().to_raw_address_bytes(),
+                    txid: n.output_id().txid().to_string(),
                     time: time(n.output_id().txid()),
                 })
                 .chain(
@@ -1170,6 +1171,7 @@ impl WalletService {
                         .into_iter()
                         .map(|n| Receipt {
                             recipient: n.note().recipient().to_raw_address_bytes(),
+                            txid: n.output_id().txid().to_string(),
                             time: time(n.output_id().txid()),
                         }),
                 )
@@ -1179,6 +1181,7 @@ impl WalletService {
                 .into_iter()
                 .map(|n| Receipt {
                     recipient: n.note().recipient().to_bytes(),
+                    txid: n.output_id().txid().to_string(),
                     time: time(n.output_id().txid()),
                 })
                 .collect();
@@ -1187,6 +1190,7 @@ impl WalletService {
                 .into_iter()
                 .map(|c| Receipt {
                     recipient: c.address().to_string(),
+                    txid: c.output_id().txid().to_string(),
                     time: time(c.output_id().txid()),
                 })
                 .collect();

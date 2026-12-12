@@ -191,6 +191,18 @@ describe("buildAddresses", () => {
     }
   });
 
+  it("lists the received transactions that paid each address", () => {
+    const known = new Set(
+      ledger.txs.filter((tx) => tx.kind === "received").map((tx) => tx.txid),
+    );
+    for (const address of ledger.addresses) {
+      const paid = address.receivers.some((r) => r.received > 0);
+      expect(address.txids.length > 0).toBe(paid);
+      expect(new Set(address.txids).size).toBe(address.txids.length);
+      expect(address.txids.every((txid) => known.has(txid))).toBe(true);
+    }
+  });
+
   it("keeps the newest address of each kind unused", () => {
     for (const kind of ["unified", "transparent"] as const) {
       const [last] = ledger.addresses.filter((a) => a.kind === kind).slice(-1);

@@ -124,5 +124,5 @@ The toggle that obscures sensitive data from onlookers: amounts (ZEC and Fiat va
 _Avoid_: privacy mode, hidden balances, incognito
 
 **Peek**:
-A per-value feature while Discreet mode is on: holding a hidden value reveals just that value for as long as it is held, then it hides again on release. Discreet mode itself stays on. Every hidden value supports it except those in the wallet switcher. While a value is hidden, copying that value is disabled; the bulk CSV export is the one exception. Peek is a pointer gesture, with no keyboard path and no setting.
+A per-value feature while Discreet mode is on: holding a hidden value reveals just that value for as long as it is held, then it hides again on release. Discreet mode itself stays on. Every hidden value supports it except those in the wallet switcher. While a value is hidden, copying that value is disabled. The two exceptions are the bulk CSV export and the Copy address button in the address panel, both explicit actions that show nothing on screen. Peek is a pointer gesture, with no keyboard path and no setting.
 _Avoid_: reveal mode, unhide, show temporarily, global peek

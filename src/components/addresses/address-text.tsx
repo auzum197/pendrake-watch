@@ -97,16 +97,14 @@ export function CopyAddress({
   address: string;
   className?: string;
 }) {
-  const masked = useMasked();
   const { copied, copy } = useCopy(address);
 
   return (
     <button
       type="button"
-      disabled={masked}
       onClick={copy}
       data-copied={copied}
-      className={`address-copy flex h-9 cursor-pointer items-center justify-center gap-2 rounded-lg px-3.5 text-sm font-medium disabled:cursor-default disabled:opacity-40 ${className ?? ""}`}
+      className={`address-copy flex h-9 cursor-pointer items-center justify-center gap-2 rounded-lg px-3.5 text-sm font-medium ${className ?? ""}`}
     >
       <CopyIcons />
       {copied ? "Copied" : "Copy address"}

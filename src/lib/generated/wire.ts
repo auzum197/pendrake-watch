@@ -237,7 +237,11 @@ id: string, kind: AddressKind,
 /**
  * A transparent address in its TEX encoding when `tex` is set.
  */
-address: string, label: string | null, tex: boolean, receivers: Array<AddressReceiver>, firstReceived: number | null, };
+address: string, label: string | null, tex: boolean, receivers: Array<AddressReceiver>, firstReceived: number | null, 
+/**
+ * The transactions that paid this address, each listed once.
+ */
+txids: Array<string>, };
 
 /**
  * One received output the Wallet controls, flattened across pools with its spend

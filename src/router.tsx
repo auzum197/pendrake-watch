@@ -14,6 +14,7 @@ import { DashboardPage } from "@/routes/dashboard";
 import { PoolsPage } from "@/routes/pools";
 import { ActivityPage } from "@/routes/activity";
 import { AddressesPage } from "@/routes/addresses";
+import { AddressPaymentsPage } from "@/routes/address-payments";
 import { NotesPage } from "@/routes/notes";
 import { UnlockPage } from "@/routes/unlock";
 
@@ -78,7 +79,19 @@ const notesRoute = createRoute({
 const addressesRoute = createRoute({
   getParentRoute: () => appLayoutRoute,
   path: "/addresses",
+  validateSearch: (
+    s: Record<string, unknown>,
+  ): { kind?: "transparent"; address?: string } => ({
+    kind: s.kind === "transparent" ? "transparent" : undefined,
+    address: typeof s.address === "string" ? s.address : undefined,
+  }),
   component: AddressesPage,
+});
+
+const addressPaymentsRoute = createRoute({
+  getParentRoute: () => appLayoutRoute,
+  path: "/addresses/$addressId/payments",
+  component: AddressPaymentsPage,
 });
 
 const unlockRoute = createRoute({
@@ -96,6 +109,7 @@ const routeTree = rootRoute.addChildren([
     poolsRoute,
     activityRoute,
     addressesRoute,
+    addressPaymentsRoute,
     notesRoute,
     txRoute,
   ]),
