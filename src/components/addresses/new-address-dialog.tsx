@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { IconAlertTriangle, IconPlus } from "@tabler/icons-react";
+import { IconPlus } from "@tabler/icons-react";
 import { Segmented } from "@/components/app/segmented/segmented";
 import {
   AlertDialog,
@@ -34,6 +34,39 @@ const KINDS: { value: AddressKind; label: string }[] = [
   { value: "unified", label: KIND_LABEL.unified },
   { value: "transparent", label: KIND_LABEL.transparent },
 ];
+
+function CautionSign() {
+  const fill = useId();
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 48 48"
+      className="size-12 drop-shadow-lg"
+      fill="none"
+    >
+      <defs>
+        <linearGradient id={fill} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#ffe14d" />
+          <stop offset="1" stopColor="#ffb300" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M24 9.5 41.5 39h-35z"
+        fill={`url(#${fill})`}
+        stroke={`url(#${fill})`}
+        strokeWidth="7"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M24 18.5v11"
+        stroke="#1c1c1e"
+        strokeWidth="3.8"
+        strokeLinecap="round"
+      />
+      <circle cx="24" cy="36" r="2.3" fill="#1c1c1e" />
+    </svg>
+  );
+}
 
 export function NewAddressDialog({
   open,
@@ -144,12 +177,8 @@ export function NewAddressDialog({
         {kind === "transparent" && (
           <section inert={!gated} className="address-new-cover">
             <div className="flex flex-1 flex-col items-center justify-center text-center">
-              <IconAlertTriangle
-                aria-hidden
-                className="size-7 text-amber-400"
-                stroke={1.5}
-              />
-              <h3 className="mt-3 font-heading text-base font-semibold">
+              <CautionSign />
+              <h3 className="mt-4 font-heading text-base font-semibold">
                 Transparent addresses are unsafe
               </h3>
               <p className="mt-2 text-sm leading-relaxed text-balance text-muted-foreground">
