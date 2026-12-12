@@ -1,4 +1,5 @@
 import { TxPools } from "@/components/app/tx-list/tx-pools";
+import { DiscreetValue } from "@/components/ui/discreet-value/discreet-value";
 import { useMasked } from "@/lib/discreet";
 import type { AddressKind, WalletAddress } from "@/lib/ipc";
 import { AddressCell, ReceivedDate } from "./address-text";
@@ -29,6 +30,7 @@ export function AddressList({
         <span>#</span>
         <span>Address</span>
         {unified && <span>Receivers</span>}
+        <span>Payments</span>
         <span className="text-right">First received</span>
       </div>
       <ul className="border-t border-border">
@@ -63,6 +65,17 @@ export function AddressList({
                 <TxPools pools={entry.receivers.map((r) => r.pool)} />
               </span>
             )}
+            <span
+              data-panel-anchor=""
+              aria-label={`${entry.txids.length} payments`}
+              className="font-mono tabular-nums"
+            >
+              {entry.txids.length > 0 && (
+                <DiscreetValue kind="block">
+                  {String(entry.txids.length)}
+                </DiscreetValue>
+              )}
+            </span>
             <span className="whitespace-nowrap text-right text-muted-foreground">
               {entry.firstReceived !== null && (
                 <ReceivedDate time={entry.firstReceived} />

@@ -9,16 +9,18 @@ use zcash_protocol::consensus::NetworkType;
 
 use crate::paths::AddressMeta;
 
-/// One received output: who it paid and the time of the block it confirmed in,
-/// absent while it is still in the mempool.
+/// One received output: who it paid, the transaction that carried it, and the
+/// time of the block it confirmed in, absent while it is still in the mempool.
 pub(crate) struct Receipt<R> {
     pub recipient: R,
+    pub txid: String,
     pub time: Option<u64>,
 }
 
 pub(crate) struct Tally {
     receiver: AddressReceiver,
     first: Option<u64>,
+    txids: Vec<String>,
 }
 
 pub(crate) fn tally<R: PartialEq>(pool: Pool, recipient: &R, receipts: &[Receipt<R>]) -> Tally {
@@ -29,6 +31,7 @@ pub(crate) fn tally<R: PartialEq>(pool: Pool, recipient: &R, receipts: &[Receipt
             received: paid().count() as u32,
         },
         first: paid().filter_map(|r| r.time).min(),
+        txids: paid().map(|r| r.txid.clone()).collect(),
     }
 }
 
@@ -50,6 +53,9 @@ pub(crate) fn row(
     tallies: Vec<Tally>,
 ) -> WalletAddress {
     let tex = meta.filter(|m| m.tex).and_then(|_| tex_encoding(&address));
+    let mut txids: Vec<_> = tallies.iter().flat_map(|t| &t.txids).cloned().collect();
+    txids.sort_unstable();
+    txids.dedup();
     WalletAddress {
         id,
         kind,
@@ -57,6 +63,7 @@ pub(crate) fn row(
         tex: tex.is_some(),
         address: tex.unwrap_or(address),
         first_received: tallies.iter().filter_map(|t| t.first).min(),
+        txids,
         receivers: tallies.into_iter().map(|t| t.receiver).collect(),
     }
 }
@@ -90,7 +97,15 @@ mod tests {
     use super::*;
 
     fn receipt(recipient: &'static str, time: Option<u64>) -> Receipt<&'static str> {
-        Receipt { recipient, time }
+        paid_in(recipient, "aa", time)
+    }
+
+    fn paid_in(recipient: &'static str, txid: &str, time: Option<u64>) -> Receipt<&'static str> {
+        Receipt {
+            recipient,
+            txid: txid.into(),
+            time,
+        }
     }
 
     fn plain(kind: AddressKind, address: &str, tallies: Vec<Tally>) -> WalletAddress {
@@ -123,6 +138,26 @@ mod tests {
         let address = plain(AddressKind::Unified, "u1x", vec![orchard, sapling]);
         assert_eq!(address.first_received, Some(40));
         assert_eq!(address.receivers.len(), 2);
+    }
+
+    #[test]
+    fn an_address_lists_each_transaction_that_paid_it_once() {
+        let orchard = tally(
+            Pool::Orchard,
+            &"o",
+            &[
+                paid_in("o", "bb", Some(50)),
+                paid_in("o", "bb", Some(50)),
+                paid_in("other", "dd", Some(60)),
+            ],
+        );
+        let sapling = tally(
+            Pool::Sapling,
+            &"s",
+            &[paid_in("s", "bb", Some(50)), paid_in("s", "cc", None)],
+        );
+        let address = plain(AddressKind::Unified, "u1x", vec![orchard, sapling]);
+        assert_eq!(address.txids, ["bb", "cc"]);
     }
 
     #[test]

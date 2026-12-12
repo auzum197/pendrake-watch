@@ -92,11 +92,10 @@ function QrWell({
     <div className="address-well-frame">
       <button
         type="button"
-        disabled={masked}
-        aria-label={masked ? "Hidden" : open ? "Hide QR code" : "Show QR code"}
+        aria-label={open ? "Hide QR code" : "Show QR code"}
         aria-pressed={open}
         onClick={onToggle}
-        className="address-well flex aspect-square w-full items-center justify-center overflow-hidden rounded-2xl enabled:cursor-pointer"
+        className="address-well flex aspect-square w-full items-center justify-center overflow-hidden rounded-2xl cursor-pointer"
       >
         {open ? (
           <PearlQr address={address} size={QR_SIZE} />
@@ -110,7 +109,13 @@ function QrWell({
   );
 }
 
-function AddressFacts({ address }: { address: WalletAddress }) {
+function AddressFacts({
+  address,
+  onPayments,
+}: {
+  address: WalletAddress;
+  onPayments: () => void;
+}) {
   return (
     <div className="-mb-2.5 flex flex-col">
       <ul className="address-groove py-1">
@@ -141,11 +146,12 @@ function AddressFacts({ address }: { address: WalletAddress }) {
       </ul>
       <button
         type="button"
-        disabled
-        className="address-groove flex items-center justify-between py-2.5 opacity-40"
+        disabled={address.txids.length === 0}
+        onClick={onPayments}
+        className="address-groove address-payments flex items-center justify-between py-2.5 enabled:cursor-pointer disabled:opacity-40"
       >
         Received payments
-        <IconChevronRight className="size-4" />
+        <IconChevronRight aria-hidden className="size-4" />
       </button>
       {address.firstReceived !== null && (
         <div className="address-groove flex justify-between gap-4 py-2.5">
@@ -161,11 +167,13 @@ export function AddressPanel({
   address,
   anchor,
   onLabel,
+  onPayments,
   onClose,
 }: {
   address: WalletAddress | null;
   anchor: HTMLElement | null;
   onLabel?: (label: string) => void;
+  onPayments: () => void;
   onClose: () => void;
 }) {
   const [shown, setShown] = useState(address);
@@ -176,7 +184,7 @@ export function AddressPanel({
   if (address && address !== shown) setShown(address);
   if (!open && qrFor !== null) setQrFor(null);
 
-  const qrOpen = !masked && shown !== null && qrFor === shown.address;
+  const qrOpen = shown !== null && qrFor === shown.address;
   useEffect(() => {
     void warmPearlQr(QR_SIZE);
   }, []);
@@ -227,7 +235,7 @@ export function AddressPanel({
           </div>
           <CopyAddress address={shown.address} className="address-key" />
 
-          <AddressFacts address={shown} />
+          <AddressFacts address={shown} onPayments={onPayments} />
         </div>
       )}
     </PointerSurface>

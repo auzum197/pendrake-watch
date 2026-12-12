@@ -366,6 +366,8 @@ pub struct WalletAddress {
     pub tex: bool,
     pub receivers: Vec<AddressReceiver>,
     pub first_received: Option<u64>,
+    /// The transactions that paid this address, each listed once.
+    pub txids: Vec<String>,
 }
 
 #[cfg_attr(feature = "bindings", derive(ts_rs::TS))]

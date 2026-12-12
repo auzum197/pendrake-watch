@@ -9,6 +9,7 @@ import qrcode from "qrcode-generator";
 import { useEffect, useRef } from "react";
 import { animationsEnabled } from "@/lib/motion";
 import { paymentUri } from "@/lib/support";
+import "./pearl-qr.css";
 import dragon from "../../../src-tauri/icon-composer/AppIcon.icon/Assets/dragon.png";
 
 const FRAME = 2500;
