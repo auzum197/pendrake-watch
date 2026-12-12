@@ -179,13 +179,11 @@ describe("FakeDaemon addresses", () => {
     daemon.call("get_addresses", {}) as WalletAddress[];
   const spec = {
     kind: "unified",
-    orchard: true,
-    sapling: false,
     tex: false,
     label: "",
   };
 
-  it("makes a unified address with the chosen receivers and label", () => {
+  it("makes a unified address with the Orchard receiver and its label", () => {
     const { daemon } = boot();
     const before = list(daemon).length;
     const made = daemon.call("new_address", {
@@ -195,13 +193,6 @@ describe("FakeDaemon addresses", () => {
     expect(made.receivers.map((r) => r.pool)).toEqual(["orchard"]);
     expect(made.label).toBe("Rent");
     expect(list(daemon)).toHaveLength(before + 1);
-  });
-
-  it("refuses a unified address with no receiver", () => {
-    const { daemon } = boot();
-    expect(() =>
-      daemon.call("new_address", { ...spec, orchard: false }),
-    ).toThrow();
   });
 
   it("names the unpaid transparent address in place of a new one", () => {

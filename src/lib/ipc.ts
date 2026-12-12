@@ -184,8 +184,6 @@ export function setWalletLabel(
 
 export type NewAddress = {
   kind: AddressKind;
-  orchard: boolean;
-  sapling: boolean;
   tex: boolean;
   label: string;
 };

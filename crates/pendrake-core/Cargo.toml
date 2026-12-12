@@ -8,23 +8,23 @@ description = "Pendrake core: ekdromos watch-only wallet construction and wallet
 [dependencies]
 pendrake-ipc = { path = "../pendrake-ipc" }
 
-ekdromos = { git = "https://github.com/auzum197/zingolib", rev = "26bdd5bd02f18f61a4df2f1068159e5ea29bc7c9" }
-pepper-sync = { git = "https://github.com/auzum197/zingolib", rev = "26bdd5bd02f18f61a4df2f1068159e5ea29bc7c9" }
-lightwallet-grpc-client = { git = "https://github.com/auzum197/zingolib", rev = "26bdd5bd02f18f61a4df2f1068159e5ea29bc7c9" }
+ekdromos = { git = "https://github.com/auzum197/zingolib", rev = "4f278747ba892c6685f12b716954938bbc82fc70" }
+pepper-sync = { git = "https://github.com/auzum197/zingolib", rev = "4f278747ba892c6685f12b716954938bbc82fc70" }
+lightwallet-grpc-client = { git = "https://github.com/auzum197/zingolib", rev = "4f278747ba892c6685f12b716954938bbc82fc70" }
 
 # The zakura generation: the zcash_* crates renamed for the Nu7 era, matching the
 # stack ekdromos builds against. Same lib names, so the import paths
 # below are unchanged.
-zcash_protocol = { version = "=5.4.0", package = "zakura-protocol" }
-zcash_primitives = { version = "=5.4.0", package = "zakura-primitives" }
-zcash_address = { version = "=5.4.0", package = "zakura-address" }
+zcash_protocol = { version = "=7.0.0-alpha.8", package = "zakura-protocol" }
+zcash_primitives = { version = "=7.0.0-alpha.8", package = "zakura-primitives" }
+zcash_address = { version = "=7.0.0-alpha.8", package = "zakura-address" }
 
-zcash_client_backend = { git = "https://github.com/zakura-core/wallet-libraries", rev = "c20ea847c4efbda43c19fe09f0a7f068d60833e4", package = "zakura-client-backend", default-features = false, features = [
+zcash_client_backend = { git = "https://github.com/zakura-core/wallet-libraries", rev = "bbcde5dbfa173da0514b763992c537d2a20ff18e", package = "zakura-client-backend", default-features = false, features = [
     "lightwalletd-tonic",
     "orchard",
     "transparent-inputs",
 ] }
-zcash_keys = { version = "=5.4.0", package = "zakura-keys", default-features = false, features = [
+zcash_keys = { version = "=7.0.0-alpha.8", package = "zakura-keys", default-features = false, features = [
     "transparent-inputs",
     "sapling",
     "orchard",
@@ -69,5 +69,5 @@ tonic = "0.14"
 tempfile = "3"
 # ConfirmationStatus, to stamp the hand-built TransactionSummary fixtures the
 # net-delta tests work from.
-ekdromos-common = { git = "https://github.com/auzum197/zingolib", rev = "26bdd5bd02f18f61a4df2f1068159e5ea29bc7c9" }
+ekdromos-common = { git = "https://github.com/auzum197/zingolib", rev = "4f278747ba892c6685f12b716954938bbc82fc70" }
 

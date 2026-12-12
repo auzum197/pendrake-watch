@@ -32,7 +32,7 @@ impl std::error::Error for UfvkError {}
 
 /// Decode a UFVK into its identity, or explain why it can't be used.
 pub fn parse_ufvk(input: &str) -> Result<UfvkIdentity, UfvkError> {
-    let (net, ufvk) =
+    let (net, _, ufvk) =
         Ufvk::decode(input.trim()).map_err(|e| UfvkError::Malformed(e.to_string()))?;
 
     let network = match net {
@@ -51,7 +51,7 @@ pub fn parse_ufvk(input: &str) -> Result<UfvkIdentity, UfvkError> {
                 pools.push(Pool::Ironwood);
             }
             Fvk::Sapling(_) => pools.push(Pool::Sapling),
-            Fvk::P2pkh(_) => pools.push(Pool::Transparent),
+            Fvk::P2pkh(_) | Fvk::P2sh(_) => pools.push(Pool::Transparent),
             Fvk::Unknown { .. } => {}
         }
     }
@@ -78,12 +78,14 @@ fn fingerprint(canonical: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use zcash_address::unified::{Revision, Uitem};
 
     // Round-trip a fresh container per network. `decode` checks structure, not
     // curve points, so all-zero FVK bytes give valid per-network vectors without
     // shipping fixtures.
     fn sample_ufvk(net: NetworkType) -> String {
-        Ufvk::try_from_items(vec![Fvk::Sapling([0u8; 128]), Fvk::Orchard([0u8; 96])])
+        let items = [Fvk::Sapling([0u8; 128]), Fvk::Orchard([0u8; 96])];
+        Ufvk::try_from_items(Revision::R0, items.map(Uitem::Data).into())
             .expect("valid container")
             .encode(&net)
     }

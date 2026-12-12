@@ -1272,15 +1272,11 @@ impl WalletService {
                 .ok_or_else(|| anyhow!("this Wallet is not open"))?;
             match args.kind {
                 AddressKind::Unified => {
-                    if !args.orchard && !args.sapling {
-                        return Err(anyhow!("a unified address needs a receiver"));
-                    }
-                    let receivers = ReceiverSelection {
-                        orchard: args.orchard,
-                        sapling: args.sapling,
-                    };
                     let (made, _) = client
-                        .generate_unified_address(receivers, AccountId::ZERO)
+                        .generate_unified_address(
+                            ReceiverSelection::orchard_only(),
+                            AccountId::ZERO,
+                        )
                         .await
                         .map_err(|e| anyhow!("couldn't make the address: {e}"))?;
                     address_id(AddressKind::Unified, made.address_index)
@@ -1843,7 +1839,8 @@ impl WalletService {
             .ok_or_else(|| anyhow!("wallet {id} has no account 0"))?;
         let ufvk = UnifiedFullViewingKey::try_from(key_store)
             .map_err(|e| anyhow!("wallet {id} holds no viewing key: {e}"))?;
-        Ok(ufvk.encode(&chain))
+        ufvk.encode(&chain)
+            .map_err(|e| anyhow!("wallet {id} holds a viewing key with no encoding: {e}"))
     }
 
     /// Arm the GUI session lock without disturbing the open Wallets. Sign Out calls
@@ -3560,6 +3557,7 @@ mod tests {
             .expect("derivable seed");
         usk.to_unified_full_viewing_key()
             .encode(&ChainType::Mainnet)
+            .unwrap()
     }
 
     #[tokio::test]
@@ -3627,6 +3625,7 @@ mod tests {
         UnifiedFullViewingKey::try_from(&store.unified_key_store[&AccountId::ZERO])
             .unwrap()
             .encode(&client.chain_type())
+            .unwrap()
     }
 
     #[tokio::test]
@@ -3715,25 +3714,20 @@ mod tests {
         (service, wallet)
     }
 
-    fn unified(orchard: bool, sapling: bool, label: &str) -> NewAddressArgs {
+    fn unified(label: &str) -> NewAddressArgs {
         NewAddressArgs {
             kind: AddressKind::Unified,
-            orchard,
-            sapling,
             tex: false,
             label: label.into(),
         }
     }
 
     #[tokio::test]
-    async fn a_new_unified_address_has_the_chosen_receiver_and_label() {
+    async fn a_new_unified_address_has_the_orchard_receiver_and_its_label() {
         let (service, wallet) = open_wallet("address-new-unified").await;
         let before = wallet.addresses.read().await.clone();
 
-        let made = service
-            .new_address(unified(true, false, " Rent "))
-            .await
-            .unwrap();
+        let made = service.new_address(unified(" Rent ")).await.unwrap();
 
         assert_eq!(made.kind, AddressKind::Unified);
         assert!(before
@@ -3747,17 +3741,6 @@ mod tests {
 
         let saved = Meta::load(&wallet.paths.meta_file).unwrap().unwrap();
         assert_eq!(saved.addresses[&made.id].label.as_deref(), Some("Rent"));
-    }
-
-    #[tokio::test]
-    async fn a_unified_address_needs_a_receiver() {
-        let (service, wallet) = open_wallet("address-no-receiver").await;
-        let before = wallet.addresses.read().await.len();
-        assert!(service
-            .new_address(unified(false, false, ""))
-            .await
-            .is_err());
-        assert_eq!(wallet.addresses.read().await.len(), before);
     }
 
     #[tokio::test]
@@ -3775,8 +3758,6 @@ mod tests {
         let made = service
             .new_address(NewAddressArgs {
                 kind: AddressKind::Transparent,
-                orchard: false,
-                sapling: false,
                 tex: true,
                 label: "Exchange".into(),
             })
@@ -4102,6 +4083,7 @@ mod tests {
             kind,
             value: display,
             fee: None,
+            zip233_amount: 0,
             zec_price: None,
             ironwood_notes: vec![],
             orchard_notes: received
