@@ -170,6 +170,35 @@ describe("buildLedger", () => {
   });
 });
 
+describe("buildAddresses", () => {
+  const ledger = buildLedger(persona, generateEvents(persona, NOW));
+  const received = ledger.txs
+    .filter((tx) => tx.kind === "received")
+    .flatMap((tx) => tx.notes.filter((n) => n.direction === "received"));
+
+  it("puts each received note on one receiver", () => {
+    const counted = ledger.addresses
+      .flatMap((a) => a.receivers)
+      .reduce((acc, r) => acc + r.received, 0);
+    expect(received.length).toBeGreaterThan(0);
+    expect(counted).toBe(received.length);
+  });
+
+  it("gives a first received time only to an address that was paid", () => {
+    for (const address of ledger.addresses) {
+      const paid = address.receivers.some((r) => r.received > 0);
+      expect(address.firstReceived !== null).toBe(paid);
+    }
+  });
+
+  it("keeps the newest address of each kind unused", () => {
+    for (const kind of ["unified", "transparent"] as const) {
+      const [last] = ledger.addresses.filter((a) => a.kind === kind).slice(-1);
+      expect(last.firstReceived).toBeNull();
+    }
+  });
+});
+
 describe("ledgerAt", () => {
   const ledger = buildLedger(persona, generateEvents(persona, NOW));
   const heights = ledger.txs

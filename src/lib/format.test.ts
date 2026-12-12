@@ -194,6 +194,11 @@ describe("splitAddress", () => {
     expect(prefix).toBe("t1");
   });
 
+  it("keeps the human-readable part for TEX addresses", () => {
+    const tex = "tex1s2rt77ggv6q989lr49rkgzmh5slsksa9khdgte";
+    expect(splitAddress(tex).prefix).toBe("tex1");
+  });
+
   it("leaves a short body whole with no tail", () => {
     expect(splitAddress("u1abc")).toEqual({
       prefix: "u1",

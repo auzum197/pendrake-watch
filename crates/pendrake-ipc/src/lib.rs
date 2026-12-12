@@ -51,6 +51,8 @@ pub enum Call {
     GetTransaction(GetTransactionArgs),
     GetNotes,
     GetAddresses,
+    NewAddress(NewAddressArgs),
+    SetAddressLabel(SetAddressLabelArgs),
     ParseUfvk(ParseUfvkArgs),
     ImportUfvk(ImportUfvkArgs),
     SetIndexer(SetIndexerArgs),
@@ -92,6 +94,8 @@ impl Call {
             | Call::SetFiatEnabled(_)
             | Call::SetDiscreet(_)
             | Call::SetWalletLabel(_)
+            | Call::NewAddress(_)
+            | Call::SetAddressLabel(_)
             | Call::RescanWallet(_)
             | Call::RestartSync(_)
             | Call::Shutdown => true,
@@ -132,6 +136,8 @@ impl Call {
             | Call::GetTransaction(_)
             | Call::GetNotes
             | Call::GetAddresses
+            | Call::NewAddress(_)
+            | Call::SetAddressLabel(_)
             | Call::SetIndexer(_)
             | Call::SetNotifications(_)
             | Call::ExportUfvk(_)
@@ -307,6 +313,27 @@ pub struct SetWalletLabelArgs {
     pub label: String,
 }
 
+/// What to make on the Selected Wallet. `orchard` and `sapling` choose the
+/// receivers of a unified address, and `tex` the encoding a transparent one is
+/// shown in. The fields that do not apply to `kind` are ignored.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewAddressArgs {
+    pub kind: AddressKind,
+    pub orchard: bool,
+    pub sapling: bool,
+    pub tex: bool,
+    pub label: String,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetAddressLabelArgs {
+    pub id: String,
+    /// Empty string clears the label.
+    pub label: String,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GetTransactionArgs {
@@ -319,15 +346,44 @@ pub struct ParseUfvkArgs {
     pub ufvk: String,
 }
 
+/// One address the Wallet gives out, for the Addresses view. `receivers` are the
+/// pools a sender can pay through it, each with the number of payments it has
+/// taken, and `first_received` is the Unix time of the earliest confirmed one,
+/// null for an address that was never paid. No creation time is kept: the wallet
+/// library stores none, and an address found by sync was made somewhere else.
 #[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
 #[cfg_attr(feature = "bindings", ts(export, export_to = "wire.ts"))]
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WalletAddress {
-    pub ua: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "bindings", ts(optional))]
-    pub transparent: Option<String>,
+    /// Stable across restarts and rescans, unlike `address`: a unified address
+    /// gains a receiver when sync finds a payment to one it did not know.
+    pub id: String,
+    pub kind: AddressKind,
+    /// A transparent address in its TEX encoding when `tex` is set.
+    pub address: String,
+    pub label: Option<String>,
+    pub tex: bool,
+    pub receivers: Vec<AddressReceiver>,
+    pub first_received: Option<u64>,
+}
+
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
+#[cfg_attr(feature = "bindings", ts(export, export_to = "wire.ts"))]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum AddressKind {
+    Unified,
+    Transparent,
+}
+
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
+#[cfg_attr(feature = "bindings", ts(export, export_to = "wire.ts"))]
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AddressReceiver {
+    pub pool: Pool,
+    pub received: u32,
 }
 
 /// The network a UFVK declares. Kept separate from [`Network`] so the decode

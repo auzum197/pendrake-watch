@@ -10,6 +10,7 @@ import type {
   SyncEvent,
   SyncPhase,
   SyncStatus,
+  WalletAddress,
   WalletState,
   WalletSummary,
 } from "../ipc";
@@ -31,6 +32,8 @@ import {
   fakeUfvk,
   generateEvents,
   ledgerAt,
+  madeAddress,
+  texAddress,
   txidOf,
   type Ledger,
   type Persona,
@@ -52,6 +55,8 @@ type FakeWallet = {
   spec: WalletSpec;
   events: TxEvent[];
   ledger: Ledger;
+  made: WalletAddress[];
+  named: Record<string, { label?: string; tex?: boolean }>;
   sync: SyncStatus;
   scan: Scan | null;
 };
@@ -477,7 +482,49 @@ export class FakeDaemon {
       case "get_price_history":
         return this.fiatEnabled ? this.history : [];
       case "get_addresses":
-        return this.open().ledger.addresses;
+        return this.addresses(this.open());
+      case "new_address": {
+        const w = this.open();
+        const kind =
+          str(args, "kind") === "transparent" ? "transparent" : "unified";
+        const all = this.addresses(w).filter((a) => a.kind === kind);
+        const newest = all[all.length - 1];
+        const reuse =
+          kind === "transparent" && newest && newest.firstReceived === null;
+        const pools: Pool[] = [];
+        if (kind === "transparent") pools.push("transparent");
+        else {
+          if (bool(args, "orchard")) pools.push("orchard");
+          if (bool(args, "sapling")) pools.push("sapling");
+          if (pools.length === 0) throw "a unified address needs a receiver";
+        }
+        const target = reuse
+          ? newest
+          : madeAddress(
+              w.spec.persona.network,
+              kind,
+              pools,
+              all.length,
+              w.spec.persona.seed,
+            );
+        if (!reuse) w.made.push(target);
+        w.named[target.id] = {
+          label: str(args, "label").trim() || undefined,
+          tex: kind === "transparent" && bool(args, "tex"),
+        };
+        const made = this.addresses(w).find((a) => a.id === target.id);
+        if (!made) throw "the new address is not in the Wallet";
+        return made;
+      }
+      case "set_address_label": {
+        const w = this.open();
+        const id = str(args, "id");
+        w.named[id] = {
+          ...w.named[id],
+          label: str(args, "label").trim() || undefined,
+        };
+        return this.addresses(w);
+      }
       case "get_sync_status":
         return this.open().sync;
       case "get_balance": {
@@ -580,6 +627,8 @@ export class FakeDaemon {
       spec,
       events: spec.events ?? generateEvents(spec.persona, now),
       ledger: { txs: [], notes: [], addresses: [] },
+      made: [],
+      named: {},
       sync: idle(tip, now),
       scan: null,
     };
@@ -676,6 +725,20 @@ export class FakeDaemon {
     const reason = this.unavailableOf(w);
     if (reason) throw `Wallet is unavailable: ${reason}`;
     return w;
+  }
+
+  private addresses(w: FakeWallet): WalletAddress[] {
+    return [...w.ledger.addresses, ...w.made].map((address) => {
+      const named = w.named[address.id];
+      return {
+        ...address,
+        label: named?.label ?? null,
+        tex: named?.tex ?? false,
+        address: named?.tex
+          ? texAddress(address.address, w.spec.persona.network)
+          : address.address,
+      };
+    });
   }
 
   private visible(w: FakeWallet): Ledger {

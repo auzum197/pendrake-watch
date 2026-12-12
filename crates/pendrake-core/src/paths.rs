@@ -21,6 +21,7 @@
 //! inside `wallet_dir`. `meta.json` is plaintext and holds nothing secret; the
 //! viewing key lives only inside the encrypted wallet file (docs/adr/0003).
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
@@ -274,6 +275,26 @@ pub struct Meta {
     /// was tracked.
     #[serde(default)]
     pub last_balance: Option<u64>,
+    /// The user's name for an address and how it is shown, keyed by the address's
+    /// id. Plaintext like `label`. The wallet library keeps neither, so they live
+    /// here and are lost with the Wallet on Remove.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub addresses: BTreeMap<String, AddressMeta>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AddressMeta {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// Show a transparent address in its TEX encoding (ZIP 320).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tex: bool,
+}
+
+impl AddressMeta {
+    pub fn is_empty(&self) -> bool {
+        self.label.is_none() && !self.tex
+    }
 }
 
 fn default_true() -> bool {
