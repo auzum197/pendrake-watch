@@ -143,27 +143,19 @@ export function NewAddressDialog({
 
         {kind === "transparent" && (
           <section inert={!gated} className="address-new-cover">
-            <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
+            <div className="flex flex-1 flex-col items-center justify-center text-center">
               <IconAlertTriangle
                 aria-hidden
                 className="size-7 text-amber-400"
                 stroke={1.5}
               />
-              <h3 className="font-heading text-base font-semibold text-balance">
+              <h3 className="mt-3 font-heading text-base font-semibold">
                 Transparent addresses are unsafe
               </h3>
-              <p className="flex flex-col gap-2 text-sm leading-relaxed text-muted-foreground">
-                <span className="text-balance">
-                  Legacy <span className="whitespace-nowrap">t-addresses</span>{" "}
-                  are not{" "}
-                  <span className="whitespace-nowrap">post-quantum</span>{" "}
-                  secure.
-                </span>
-                <span className="text-balance">
-                  We recommend that you generate{" "}
-                  <span className="whitespace-nowrap">post-quantum</span>{" "}
-                  addresses (Bonsai) from a spending wallet.
-                </span>
+              <p className="mt-2 text-sm leading-relaxed text-balance text-muted-foreground">
+                Legacy t‑addresses are not post‑quantum secure. We recommend
+                that you generate post‑quantum addresses (Bonsai) from a
+                spending wallet.
               </p>
             </div>
             <AlertDialogFooter>
