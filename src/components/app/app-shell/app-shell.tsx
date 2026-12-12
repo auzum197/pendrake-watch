@@ -20,7 +20,7 @@ import { animationsEnabled } from "@/lib/motion";
 import { setSidebarRail, sidebarRail } from "@/lib/sidebar";
 import { openSettings, useSettingsModal } from "@/lib/settings-modal";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { IS_MAC, MOD_KEY } from "@/components/ui/kbd/kbd";
+import { MOD_KEY } from "@/components/ui/kbd/kbd";
 import { Toaster } from "@/components/ui/sonner/sonner";
 import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { WalletCard } from "../wallet-card/wallet-card";
@@ -30,18 +30,13 @@ import { useRail } from "./use-rail";
 import "./app-sidebar.css";
 import "./nav-reveal.css";
 
-let aboutWindow: WebviewWindow | null = null;
-
 async function openAbout() {
-  if (aboutWindow) {
-    try {
-      await aboutWindow.setFocus();
-      return;
-    } catch {
-      aboutWindow = null;
-    }
+  const shown = await WebviewWindow.getByLabel("about");
+  if (shown) {
+    await shown.setFocus();
+    return;
   }
-  const win = new WebviewWindow("about", {
+  new WebviewWindow("about", {
     url: "about.html",
     title: "About Pendrake Watch",
     width: 400,
@@ -49,10 +44,6 @@ async function openAbout() {
     resizable: false,
     center: true,
   });
-  win.once("tauri://destroyed", () => {
-    aboutWindow = null;
-  });
-  aboutWindow = win;
 }
 
 const SECTIONS = ["wallet", "activity", "pools", "addresses", "notes"] as const;
@@ -279,14 +270,12 @@ function UtilityNav({ rail }: { rail: boolean }) {
         active={open}
         onClick={() => openSettings()}
       />
-      {!IS_MAC && (
-        <NavItem
-          Icon={IconHelpCircle}
-          label="About"
-          rail={rail}
-          onClick={openAbout}
-        />
-      )}
+      <NavItem
+        Icon={IconHelpCircle}
+        label="About"
+        rail={rail}
+        onClick={openAbout}
+      />
       <NavItem
         Icon={IconLogout}
         label="Sign Out"
