@@ -152,14 +152,18 @@ export function NewAddressDialog({
               <h3 className="font-heading text-base font-semibold text-balance">
                 Transparent addresses are unsafe
               </h3>
-              <p className="flex flex-col text-sm leading-relaxed text-muted-foreground">
-                <span>They are not post-quantum secure.</span>
+              <p className="flex flex-col gap-2 text-sm leading-relaxed text-muted-foreground">
                 <span className="text-balance">
-                  Pendrake cannot make a{" "}
+                  Legacy <span className="whitespace-nowrap">t-addresses</span>{" "}
+                  are not{" "}
                   <span className="whitespace-nowrap">post-quantum</span>{" "}
-                  address from a viewing key.
+                  secure.
                 </span>
-                <span>A wallet that holds the seed can.</span>
+                <span className="text-balance">
+                  We recommend that you generate{" "}
+                  <span className="whitespace-nowrap">post-quantum</span>{" "}
+                  addresses (Bonsai) from a spending wallet.
+                </span>
               </p>
             </div>
             <AlertDialogFooter>
