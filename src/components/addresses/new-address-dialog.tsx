@@ -97,7 +97,10 @@ export function NewAddressDialog({
 
           <div className="flex h-6 items-center justify-between">
             {kind === "unified" ? (
-              <p className="text-sm text-pool-orchard">Orchard receiver</p>
+              <>
+                <span className="text-sm font-medium">Receiver</span>
+                <span className="text-sm text-pool-orchard">Orchard</span>
+              </>
             ) : (
               <>
                 <Label htmlFor={texId}>TEX</Label>
