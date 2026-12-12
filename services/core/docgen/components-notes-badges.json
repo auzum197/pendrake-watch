@@ -17,16 +17,16 @@
             "required": true,
             "type": {
               "name": "enum",
-              "raw": "\"orchard\" | \"sapling\" | \"transparent\" | \"ironwood\"",
+              "raw": "\"transparent\" | \"orchard\" | \"sapling\" | \"ironwood\"",
               "value": [
+                {
+                  "value": "\"transparent\""
+                },
                 {
                   "value": "\"orchard\""
                 },
                 {
                   "value": "\"sapling\""
-                },
-                {
-                  "value": "\"transparent\""
                 },
                 {
                   "value": "\"ironwood\""
@@ -50,18 +50,18 @@
           "description": "",
           "type": {
             "required": true,
-            "raw": "\"orchard\" | \"sapling\" | \"transparent\" | \"ironwood\"",
+            "raw": "\"transparent\" | \"orchard\" | \"sapling\" | \"ironwood\"",
             "name": "enum",
             "value": [
+              "transparent",
               "orchard",
               "sapling",
-              "transparent",
               "ironwood"
             ]
           },
           "table": {
             "type": {
-              "summary": "\"orchard\" | \"sapling\" | \"transparent\" | \"ironwood\""
+              "summary": "\"transparent\" | \"orchard\" | \"sapling\" | \"ironwood\""
             }
           }
         }

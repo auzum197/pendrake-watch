@@ -17,13 +17,19 @@
             "required": true,
             "type": {
               "name": "enum",
-              "raw": "\"wallet\" | \"activity\" | \"notes\"",
+              "raw": "\"wallet\" | \"activity\" | \"pools\" | \"addresses\" | \"notes\"",
               "value": [
                 {
                   "value": "\"wallet\""
                 },
                 {
                   "value": "\"activity\""
+                },
+                {
+                  "value": "\"pools\""
+                },
+                {
+                  "value": "\"addresses\""
                 },
                 {
                   "value": "\"notes\""
@@ -122,17 +128,19 @@
           "description": "",
           "type": {
             "required": true,
-            "raw": "\"wallet\" | \"activity\" | \"notes\"",
+            "raw": "\"wallet\" | \"activity\" | \"pools\" | \"addresses\" | \"notes\"",
             "name": "enum",
             "value": [
               "wallet",
               "activity",
+              "pools",
+              "addresses",
               "notes"
             ]
           },
           "table": {
             "type": {
-              "summary": "\"wallet\" | \"activity\" | \"notes\""
+              "summary": "\"wallet\" | \"activity\" | \"pools\" | \"addresses\" | \"notes\""
             }
           }
         },
