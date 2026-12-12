@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { SyncEvent, Tx, WalletState, WalletSummary } from "../ipc";
+import type {
+  SyncEvent,
+  Tx,
+  WalletAddress,
+  WalletState,
+  WalletSummary,
+} from "../ipc";
 import { FakeDaemon, parseUfvk, walletId } from "./daemon";
 import { DEFAULT_SCENARIO, type Scenario } from "./scenario";
 
@@ -165,6 +171,64 @@ describe("FakeDaemon", () => {
       true,
     );
     expect(() => daemon.call("import_ufvk", importArgs)).toThrow();
+  });
+});
+
+describe("FakeDaemon addresses", () => {
+  const list = (daemon: FakeDaemon) =>
+    daemon.call("get_addresses", {}) as WalletAddress[];
+  const spec = {
+    kind: "unified",
+    orchard: true,
+    sapling: false,
+    tex: false,
+    label: "",
+  };
+
+  it("makes a unified address with the chosen receivers and label", () => {
+    const { daemon } = boot();
+    const before = list(daemon).length;
+    const made = daemon.call("new_address", {
+      ...spec,
+      label: " Rent ",
+    }) as WalletAddress;
+    expect(made.receivers.map((r) => r.pool)).toEqual(["orchard"]);
+    expect(made.label).toBe("Rent");
+    expect(list(daemon)).toHaveLength(before + 1);
+  });
+
+  it("refuses a unified address with no receiver", () => {
+    const { daemon } = boot();
+    expect(() =>
+      daemon.call("new_address", { ...spec, orchard: false }),
+    ).toThrow();
+  });
+
+  it("names the unpaid transparent address in place of a new one", () => {
+    const { daemon, byLabel } = boot();
+    daemon.call("select_wallet", { id: byLabel("Corner shop").id });
+    const before = list(daemon).filter((a) => a.kind === "transparent");
+    const made = daemon.call("new_address", {
+      ...spec,
+      kind: "transparent",
+      tex: true,
+      label: "Exchange",
+    }) as WalletAddress;
+    expect(made.id).toBe(before[before.length - 1].id);
+    expect(made.tex).toBe(true);
+    expect(made.address.startsWith("tex1")).toBe(true);
+    expect(list(daemon).filter((a) => a.kind === "transparent")).toHaveLength(
+      before.length,
+    );
+  });
+
+  it("sets and clears the label of an address", () => {
+    const { daemon } = boot();
+    const [first] = list(daemon);
+    daemon.call("set_address_label", { id: first.id, label: "Till" });
+    expect(list(daemon)[0].label).toBe("Till");
+    daemon.call("set_address_label", { id: first.id, label: " " });
+    expect(list(daemon)[0].label).toBeNull();
   });
 });
 

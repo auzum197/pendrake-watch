@@ -367,7 +367,7 @@ export type AddressParts = { prefix: string; head: string; tail: string };
 
 export function splitAddress(addr: string, visible = 6): AddressParts {
   let prefix: string;
-  if (addr.startsWith("t")) {
+  if (addr.startsWith("t") && !addr.startsWith("tex")) {
     prefix = addr.slice(0, 2);
   } else {
     const sep = addr.lastIndexOf("1");

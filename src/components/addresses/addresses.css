@@ -1,0 +1,387 @@
+:root {
+  --address-cols-unified: 1.5rem minmax(13rem, 20rem) minmax(6rem, 10rem)
+    minmax(6.5rem, 1fr);
+  --address-cols-transparent: 1.5rem minmax(13rem, 20rem) minmax(6.5rem, 1fr);
+  --address-panel-max: calc(100vh - 3.75rem);
+}
+
+.address-row {
+  position: relative;
+  transition: background-color 120ms ease;
+}
+
+.address-row > * {
+  position: relative;
+  pointer-events: none;
+}
+
+.address-row > button:first-child {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.address-row .address-cell,
+.address-row[data-masked="true"] > *,
+.address-row[data-masked="true"] > * > * {
+  pointer-events: auto;
+}
+
+.address-cell {
+  min-width: 0;
+  max-width: 100%;
+  justify-self: start;
+}
+
+.address-cell-stack {
+  display: grid;
+  min-width: 0;
+}
+
+.address-cell-stack > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+  justify-self: start;
+  max-width: 100%;
+  transition:
+    opacity 150ms ease,
+    filter 150ms ease;
+}
+
+.address-cell-label + .address-cell-address {
+  opacity: 0;
+  filter: blur(3px);
+}
+
+.address-cell:focus-visible .address-cell-label,
+.address-cell[data-copied="true"] .address-cell-label {
+  opacity: 0;
+  filter: blur(3px);
+}
+
+.address-cell:focus-visible .address-cell-address,
+.address-cell[data-copied="true"] .address-cell-address {
+  opacity: 1;
+  filter: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .address-cell:hover .address-cell-label {
+    opacity: 0;
+    filter: blur(3px);
+  }
+
+  .address-cell:hover .address-cell-address {
+    opacity: 1;
+    filter: none;
+  }
+}
+
+.address-cell .address-copy-icons {
+  color: var(--muted-foreground);
+}
+
+.address-label {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  width: fit-content;
+  max-width: 100%;
+  height: 1.75rem;
+  border-radius: 0.5rem;
+  padding: 0 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  outline: none;
+}
+
+.address-label-btn {
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.address-label-btn:hover {
+  background: rgb(255 255 255 / 0.05);
+}
+
+.address-label-btn:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-brand);
+}
+
+.address-label-input {
+  width: 100%;
+  border: none;
+  background: rgb(0 0 0 / 0.35);
+  box-shadow: inset 0 0 0 2px var(--color-brand);
+  color: #fff;
+  caret-color: var(--color-brand);
+}
+
+.address-label-input::placeholder {
+  color: rgb(255 255 255 / 0.35);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .address-row:hover {
+    background-color: rgb(255 255 255 / 0.04);
+  }
+}
+
+.address-row[data-on="true"] {
+  background-color: rgb(255 255 255 / 0.07);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .address-cell .address-copy-icons {
+    opacity: 0;
+    transition: opacity 120ms ease;
+  }
+
+  .address-cell:hover .address-copy-icons,
+  .address-cell:focus-visible .address-copy-icons,
+  .address-cell[data-copied="true"] .address-copy-icons {
+    opacity: 1;
+  }
+}
+
+.address-copy {
+  transition:
+    transform 150ms ease-out,
+    opacity 120ms ease;
+}
+
+.address-copy:enabled:active {
+  transform: scale(0.97);
+}
+
+.address-copy-icons {
+  position: relative;
+  display: grid;
+}
+
+.address-copy-icons > * {
+  grid-area: 1 / 1;
+  transition:
+    opacity 160ms ease-out,
+    transform 160ms ease-out,
+    filter 160ms ease-out;
+}
+
+.address-copy[data-copied="false"] .address-copy-icons > :last-child,
+.address-copy[data-copied="true"] .address-copy-icons > :first-child {
+  opacity: 0;
+  transform: scale(0.6);
+  filter: blur(2px);
+}
+
+.address-panel {
+  --surface-fill: #0a0a0c;
+  --surface-border: #26262a;
+  --enter: 340ms cubic-bezier(0.32, 0.72, 0, 1);
+  --exit: 200ms cubic-bezier(0.32, 0.72, 0, 1);
+  transition:
+    transform var(--exit),
+    opacity var(--exit),
+    filter var(--exit);
+}
+
+.address-panel[data-open="true"] {
+  transition:
+    transform var(--enter),
+    opacity var(--enter),
+    filter var(--enter);
+}
+
+.address-panel[data-open="true"][data-moving] {
+  transition:
+    transform var(--enter),
+    opacity var(--enter),
+    filter var(--enter),
+    translate var(--enter);
+}
+
+.address-panel[data-open="false"] {
+  opacity: 0;
+  transform: translateX(-28px) scale(0.86);
+  filter: blur(4px);
+}
+
+.address-panel[data-reduced][data-open="false"] {
+  transform: none;
+  filter: none;
+}
+
+.address-panel[data-reduced][data-moving] {
+  transition: opacity var(--enter);
+}
+
+.address-panel-tail {
+  position: absolute;
+  top: calc(var(--tail-y, 44px) - 10px);
+  left: -9px;
+  z-index: 1;
+  width: 10px;
+  height: 20px;
+  background: var(--surface-border);
+  clip-path: polygon(100% 0, 0 50%, 100% 100%);
+}
+
+.address-panel-tail::after {
+  position: absolute;
+  inset: 0 0 0 1.5px;
+  background: var(--surface-fill);
+  clip-path: polygon(100% 1px, 0 50%, 100% calc(100% - 1px));
+  content: "";
+}
+
+.address-surface {
+  border: 1px solid var(--surface-border);
+  background-color: var(--surface-fill);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.06),
+    inset 0 -1px 0 rgb(0 0 0 / 0.6);
+}
+
+.address-surface-texture {
+  position: absolute;
+  inset: 0;
+  background: url(../../assets/clay-plaster.jpg) center / cover no-repeat;
+  mix-blend-mode: overlay;
+  pointer-events: none;
+}
+
+.address-well-frame {
+  position: relative;
+}
+
+.address-well-frame::before {
+  position: absolute;
+  inset: -20px;
+  background: url(../../assets/clay-plaster.jpg) center / 260%;
+  mix-blend-mode: overlay;
+  mask-image: radial-gradient(closest-side, #000 80%, transparent);
+  pointer-events: none;
+  content: "";
+}
+
+.address-well {
+  position: relative;
+  background-color: #050506;
+  box-shadow:
+    inset 0 2px 5px rgb(0 0 0 / 0.9),
+    inset 0 0 0 1px rgb(0 0 0 / 0.7),
+    0 1px 0 rgb(255 255 255 / 0.07);
+  color: #4a4a4f;
+  transition: color 150ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .address-well:enabled:hover {
+    color: #9b9ba1;
+  }
+}
+
+.address-key {
+  border: 1px solid #fff;
+  background: linear-gradient(#fafafa, #d9d9de);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.1),
+    0 2px 0 rgb(0 0 0 / 0.7);
+  color: #101012;
+  transition:
+    transform 120ms ease-out,
+    box-shadow 120ms ease-out;
+}
+
+.address-key:enabled:active {
+  transform: translateY(1px);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.1),
+    0 1px 0 rgb(0 0 0 / 0.7);
+}
+
+.address-groove {
+  border-top: 1px solid rgb(0 0 0 / 0.7);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05);
+}
+
+.pearl-qr {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 240ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.pearl-qr[data-ready="true"] {
+  opacity: 1;
+}
+
+.pearl-qr-base,
+.pearl-qr-finish {
+  position: absolute;
+  inset: 0;
+}
+
+.pearl-qr-base {
+  background: #fff;
+  mask-size: 100% 100%;
+  mask-repeat: no-repeat;
+}
+
+.pearl-qr-finish {
+  opacity: 0.5;
+}
+
+.pearl-qr-finish canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .pearl-qr-finish {
+    display: none;
+  }
+}
+
+.address-tabs-underline {
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  width: 1px;
+  height: 2px;
+  background: var(--foreground);
+  transform-origin: left;
+  transition: transform 240ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .address-tabs-underline {
+    transition: none;
+  }
+}
+
+.address-new-dialog {
+  background: #121214;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.06),
+    0 0 0 1px #26262a;
+}
+
+[data-slot="alert-dialog-overlay"]:has(+ .address-new-dialog) {
+  background: rgb(0 0 0 / 0.45);
+  backdrop-filter: blur(4px);
+}
+
+.address-new-field {
+  border-color: transparent;
+  background: #050506;
+  box-shadow:
+    inset 0 2px 5px rgb(0 0 0 / 0.9),
+    inset 0 0 0 1px rgb(0 0 0 / 0.7),
+    0 1px 0 rgb(255 255 255 / 0.07);
+}

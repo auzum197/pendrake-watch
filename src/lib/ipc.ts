@@ -35,6 +35,8 @@ export type UfvkIdentity = Wire.UfvkIdentity;
 export type UfvkNetwork = Wire.UfvkNetwork;
 export type ViewMode = Wire.ViewMode;
 export type WalletAddress = Wire.WalletAddress;
+export type AddressKind = Wire.AddressKind;
+export type AddressReceiver = Wire.AddressReceiver;
 export type WalletNote = Wire.WalletNote;
 export type WalletState = Wire.WalletState;
 export type WalletSummary = Wire.WalletSummary;
@@ -178,6 +180,25 @@ export function setWalletLabel(
   label: string,
 ): Promise<WalletState> {
   return invoke("set_wallet_label", { id, label });
+}
+
+export type NewAddress = {
+  kind: AddressKind;
+  orchard: boolean;
+  sapling: boolean;
+  tex: boolean;
+  label: string;
+};
+
+export function newAddress(spec: NewAddress): Promise<WalletAddress> {
+  return invoke("new_address", spec);
+}
+
+export function setAddressLabel(
+  id: string,
+  label: string,
+): Promise<WalletAddress[]> {
+  return invoke("set_address_label", { id, label });
 }
 
 export function onSyncEvent(

@@ -13,6 +13,7 @@ import { OnboardingPage } from "@/routes/onboarding";
 import { DashboardPage } from "@/routes/dashboard";
 import { PoolsPage } from "@/routes/pools";
 import { ActivityPage } from "@/routes/activity";
+import { AddressesPage } from "@/routes/addresses";
 import { NotesPage } from "@/routes/notes";
 import { UnlockPage } from "@/routes/unlock";
 
@@ -74,6 +75,12 @@ const notesRoute = createRoute({
   component: NotesPage,
 });
 
+const addressesRoute = createRoute({
+  getParentRoute: () => appLayoutRoute,
+  path: "/addresses",
+  component: AddressesPage,
+});
+
 const unlockRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/unlock",
@@ -88,6 +95,7 @@ const routeTree = rootRoute.addChildren([
     dashboardRoute,
     poolsRoute,
     activityRoute,
+    addressesRoute,
     notesRoute,
     txRoute,
   ]),

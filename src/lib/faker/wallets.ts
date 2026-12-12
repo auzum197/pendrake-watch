@@ -417,11 +417,6 @@ function send(
 // the same transaction.
 export function buildLedger(identity: Identity, events: TxEvent[]): Ledger {
   const chain = chainFor(identity.network);
-  const r = rng(hashSeed(identity.seed));
-  const ua = unifiedAddress(r, identity.network);
-  const address: WalletAddress = identity.pools.includes("transparent")
-    ? { ua, transparent: transparentAddress(r, identity.network) }
-    : { ua };
   const ordered = [...events].sort((a, b) => a.secs - b.secs);
   const txs: Tx[] = [];
   const notes: WalletNote[] = [];
@@ -440,7 +435,74 @@ export function buildLedger(identity: Identity, events: TxEvent[]): Ledger {
         : receive(er, ev, height, notes);
     if (tx) txs.push(tx);
   }
-  return { txs: txs.reverse(), notes, addresses: [address] };
+  txs.reverse();
+  return { txs, notes, addresses: buildAddresses(identity, txs) };
+}
+
+const UNIFIED_ADDRESSES = 4;
+const TRANSPARENT_ADDRESSES = 2;
+const SHIELDED_RECEIVERS: Pool[] = ["orchard", "sapling"];
+
+function receiverFor(pool: Pool): Pool {
+  return pool === "ironwood" ? "orchard" : pool;
+}
+
+export function buildAddresses(identity: Identity, txs: Tx[]): WalletAddress[] {
+  const r = rng(hashSeed(identity.seed));
+  const shielded = SHIELDED_RECEIVERS.filter((pool) =>
+    identity.pools.some((owned) => receiverFor(owned) === pool),
+  );
+  const entry = (
+    kind: WalletAddress["kind"],
+    index: number,
+    pools: Pool[],
+  ): WalletAddress => ({
+    id: `${kind === "unified" ? "u" : "t"}${index}`,
+    kind,
+    label: null,
+    tex: false,
+    address:
+      kind === "unified"
+        ? unifiedAddress(r, identity.network)
+        : transparentAddress(r, identity.network),
+    receivers: pools.map((pool) => ({ pool, received: 0 })),
+    firstReceived: null,
+  });
+  const unified = Array.from({ length: UNIFIED_ADDRESSES }, (_, i) =>
+    entry("unified", i, i % 2 === 0 ? shielded : shielded.slice(0, 1)),
+  );
+  const transparent = identity.pools.includes("transparent")
+    ? Array.from({ length: TRANSPARENT_ADDRESSES }, (_, i) =>
+        entry("transparent", i, ["transparent"]),
+      )
+    : [];
+
+  for (const tx of txs) {
+    if (tx.kind !== "received") continue;
+    const pick = rng(hashSeed(tx.txid));
+    for (const note of tx.notes) {
+      if (note.direction !== "received") continue;
+      const pool = receiverFor(note.pool);
+      const given = (pool === "transparent" ? transparent : unified).slice(
+        0,
+        -1,
+      );
+      const targets = given.flatMap((address) =>
+        address.receivers
+          .filter((receiver) => receiver.pool === pool)
+          .map((receiver) => ({ address, receiver })),
+      );
+      if (targets.length === 0) continue;
+      const { address, receiver } = pick.pick(targets);
+      receiver.received += 1;
+      if (tx.status !== "confirmed") continue;
+      address.firstReceived = Math.min(
+        address.firstReceived ?? tx.datetime,
+        tx.datetime,
+      );
+    }
+  }
+  return [...unified, ...transparent];
 }
 
 // The ledger as a scan that has reached `height` would know it: later transactions
@@ -486,4 +548,31 @@ export function confirmedTotal(notes: WalletNote[]): string {
       0,
     ),
   );
+}
+
+export function madeAddress(
+  network: Network,
+  kind: WalletAddress["kind"],
+  pools: Pool[],
+  index: number,
+  seed: string,
+): WalletAddress {
+  const r = rng(hashSeed(`${seed}:${kind}:${index}`));
+  return {
+    id: `${kind === "unified" ? "u" : "t"}${index}`,
+    kind,
+    address:
+      kind === "unified"
+        ? unifiedAddress(r, network)
+        : transparentAddress(r, network),
+    label: null,
+    tex: false,
+    receivers: pools.map((pool) => ({ pool, received: 0 })),
+    firstReceived: null,
+  };
+}
+
+export function texAddress(address: string, network: Network): string {
+  const hrp = network === "mainnet" ? "tex1" : "textest1";
+  return hrp + rng(hashSeed(address)).chars(BECH32, 38);
 }

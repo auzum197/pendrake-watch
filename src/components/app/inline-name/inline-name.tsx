@@ -5,12 +5,14 @@ export function InlineName({
   value,
   placeholder,
   className,
+  ariaLabel = "Wallet name",
   onCommit,
   onCancel,
 }: {
   value: string;
   placeholder: string;
   className: string;
+  ariaLabel?: string;
   onCommit: (next: string) => void;
   onCancel: () => void;
 }) {
@@ -47,7 +49,7 @@ export function InlineName({
       data-escape-local
       value={draft}
       placeholder={placeholder}
-      aria-label="Wallet name"
+      aria-label={ariaLabel}
       spellCheck={false}
       maxLength={40}
       onChange={(e) => setDraft(e.target.value)}

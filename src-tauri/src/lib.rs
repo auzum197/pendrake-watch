@@ -12,10 +12,10 @@ use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
 use pendrake_ipc::{
-    BirthdayInput, Call, ExportUfvkArgs, GetTransactionArgs, ImportUfvkArgs, Network,
-    ParseUfvkArgs, RemoveArgs, Request, RescanArgs, RestartSyncArgs, SelectWalletArgs,
-    SetDiscreetArgs, SetFiatEnabledArgs, SetIndexerArgs, SetNotificationsArgs, SetWalletLabelArgs,
-    UnlockArgs, VerifyPassphraseArgs,
+    AddressKind, BirthdayInput, Call, ExportUfvkArgs, GetTransactionArgs, ImportUfvkArgs, Network,
+    NewAddressArgs, ParseUfvkArgs, RemoveArgs, Request, RescanArgs, RestartSyncArgs,
+    SelectWalletArgs, SetAddressLabelArgs, SetDiscreetArgs, SetFiatEnabledArgs, SetIndexerArgs,
+    SetNotificationsArgs, SetWalletLabelArgs, UnlockArgs, VerifyPassphraseArgs,
 };
 use serde_json::Value;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -463,6 +463,29 @@ async fn get_addresses() -> Result<Value, String> {
 }
 
 #[tauri::command]
+async fn new_address(
+    kind: AddressKind,
+    orchard: bool,
+    sapling: bool,
+    tex: bool,
+    label: String,
+) -> Result<Value, String> {
+    request(Call::NewAddress(NewAddressArgs {
+        kind,
+        orchard,
+        sapling,
+        tex,
+        label,
+    }))
+    .await
+}
+
+#[tauri::command]
+async fn set_address_label(id: String, label: String) -> Result<Value, String> {
+    request(Call::SetAddressLabel(SetAddressLabelArgs { id, label })).await
+}
+
+#[tauri::command]
 async fn get_sync_status() -> Result<Value, String> {
     match request(Call::GetSyncStatus).await {
         Ok(v) => Ok(v),
@@ -759,6 +782,8 @@ pub fn run() {
             verify_passphrase,
             get_wallet_state,
             get_addresses,
+            new_address,
+            set_address_label,
             get_sync_status,
             get_balance,
             get_transactions,

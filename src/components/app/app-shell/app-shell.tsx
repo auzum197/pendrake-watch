@@ -9,6 +9,7 @@ import {
   IconLayoutSidebarFilled,
   IconListDetails,
   IconLogout,
+  IconQrcode,
   IconSettings,
   IconStack2,
   type Icon,
@@ -54,7 +55,7 @@ async function openAbout() {
   aboutWindow = win;
 }
 
-const SECTIONS = ["wallet", "activity", "pools", "notes"] as const;
+const SECTIONS = ["wallet", "activity", "pools", "addresses", "notes"] as const;
 type Section = (typeof SECTIONS)[number];
 
 export function AppShell({
@@ -246,6 +247,13 @@ function AppSidebar({
           rail={rail}
           active={active === "pools"}
           onClick={() => navigate({ to: "/pools" })}
+        />
+        <NavItem
+          Icon={IconQrcode}
+          label="Addresses"
+          rail={rail}
+          active={active === "addresses"}
+          onClick={() => navigate({ to: "/addresses" })}
         />
         <NotesNavItem
           rail={rail}
