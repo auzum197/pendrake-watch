@@ -313,15 +313,14 @@ pub struct SetWalletLabelArgs {
     pub label: String,
 }
 
-/// What to make on the Selected Wallet. `orchard` and `sapling` choose the
-/// receivers of a unified address, and `tex` the encoding a transparent one is
-/// shown in. The fields that do not apply to `kind` are ignored.
+/// What to make on the Selected Wallet. A unified address carries the Orchard
+/// receiver only, since the Sapling pool closes to deposits at NU8 (ZIP 219).
+/// `tex` is the encoding a transparent address is shown in, ignored for a
+/// unified one.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NewAddressArgs {
     pub kind: AddressKind,
-    pub orchard: bool,
-    pub sapling: bool,
     pub tex: bool,
     pub label: String,
 }

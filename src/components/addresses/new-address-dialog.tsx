@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { IconPlus } from "@tabler/icons-react";
 import { Segmented } from "@/components/app/segmented/segmented";
 import {
@@ -14,7 +14,6 @@ import { Input } from "@/components/ui/input/input";
 import { Label } from "@/components/ui/label/label";
 import { Switch } from "@/components/ui/switch/switch";
 import type { AddressKind, NewAddress } from "@/lib/ipc";
-import { animationsEnabled } from "@/lib/motion";
 import { KIND_LABEL } from "./address-text";
 
 export function NewAddressButton({ onClick }: { onClick: () => void }) {
@@ -36,53 +35,36 @@ const KINDS: { value: AddressKind; label: string }[] = [
   { value: "transparent", label: KIND_LABEL.transparent },
 ];
 
-const SHAKE = [0, -4, 4, -3, 2, 0].map((x) => ({
-  transform: `translateX(${x}px)`,
-}));
-const FLASH = [
-  { backgroundColor: "var(--destructive)", offset: 0.15 },
-  { backgroundColor: "var(--destructive)", offset: 0.5 },
-];
-
-function refuse(holder: HTMLElement | null) {
-  if (!holder) return;
-  if (animationsEnabled()) {
-    holder.animate(SHAKE, { duration: 320, easing: "ease-out" });
-  }
-  holder.querySelector("button")?.animate(FLASH, { duration: 420 });
-}
-
-function SwitchRow({
-  name,
-  className,
-  checked,
-  locked,
-  onChange,
-}: {
-  name: string;
-  className?: string;
-  checked: boolean;
-  locked?: boolean;
-  onChange: (on: boolean) => void;
-}) {
-  const id = useId();
-  const holder = useRef<HTMLSpanElement>(null);
+function CautionSign() {
+  const fill = useId();
   return (
-    <div className="flex h-6 items-center justify-between">
-      <Label htmlFor={id} className={className}>
-        {name}
-      </Label>
-      <span ref={holder} className="flex">
-        <Switch
-          id={id}
-          checked={checked}
-          onCheckedChange={(on) => {
-            if (locked && !on) refuse(holder.current);
-            else onChange(on);
-          }}
-        />
-      </span>
-    </div>
+    <svg
+      aria-hidden
+      viewBox="0 0 48 48"
+      className="size-12 drop-shadow-lg"
+      fill="none"
+    >
+      <defs>
+        <linearGradient id={fill} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#ffe14d" />
+          <stop offset="1" stopColor="#ffb300" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M24 9.5 41.5 39h-35z"
+        fill={`url(#${fill})`}
+        stroke={`url(#${fill})`}
+        strokeWidth="7"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M24 18.5v11"
+        stroke="#1c1c1e"
+        strokeWidth="3.8"
+        strokeLinecap="round"
+      />
+      <circle cx="24" cy="36" r="2.3" fill="#1c1c1e" />
+    </svg>
   );
 }
 
@@ -98,12 +80,15 @@ export function NewAddressDialog({
   onCreate: (spec: NewAddress) => Promise<void>;
 }) {
   const labelId = useId();
+  const texId = useId();
+  const orchardId = useId();
+  const saplingId = useId();
   const [label, setLabel] = useState("");
   const [kind, setKind] = useState(initialKind);
-  const [orchard, setOrchard] = useState(true);
-  const [sapling, setSapling] = useState(false);
   const [tex, setTex] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [accepted, setAccepted] = useState(false);
+  const gated = kind === "transparent" && !accepted;
   const [wasOpen, setWasOpen] = useState(open);
 
   if (open !== wasOpen) {
@@ -111,6 +96,7 @@ export function NewAddressDialog({
     if (open) {
       setKind(initialKind);
       setLabel("");
+      setAccepted(false);
     }
   }
 
@@ -125,7 +111,7 @@ export function NewAddressDialog({
           <AlertDialogTitle>New address</AlertDialogTitle>
         </AlertDialogHeader>
 
-        <div className="flex flex-col gap-6">
+        <div inert={gated} className="flex flex-col gap-6">
           <div className="flex flex-col gap-2">
             <Label htmlFor={labelId}>Label</Label>
             <Input
@@ -147,41 +133,68 @@ export function NewAddressDialog({
           <div className="flex h-16 flex-col gap-4">
             {kind === "unified" ? (
               <>
-                <SwitchRow
-                  name="Orchard"
-                  className="text-pool-orchard"
-                  checked={orchard}
-                  locked={!sapling}
-                  onChange={setOrchard}
-                />
-                <SwitchRow
-                  name="Sapling"
-                  className="text-pool-sapling"
-                  checked={sapling}
-                  locked={!orchard}
-                  onChange={setSapling}
-                />
+                <div className="flex h-6 items-center justify-between">
+                  <Label
+                    htmlFor={orchardId}
+                    className="text-pool-orchard opacity-50"
+                  >
+                    Orchard
+                  </Label>
+                  <Switch id={orchardId} checked disabled />
+                </div>
+                <div className="flex h-6 items-center justify-between">
+                  <Label
+                    htmlFor={saplingId}
+                    className="text-pool-sapling opacity-50"
+                  >
+                    Sapling
+                  </Label>
+                  <Switch id={saplingId} checked={false} disabled />
+                </div>
               </>
             ) : (
-              <SwitchRow name="TEX" checked={tex} onChange={setTex} />
+              <div className="flex h-6 items-center justify-between">
+                <Label htmlFor={texId}>TEX</Label>
+                <Switch id={texId} checked={tex} onCheckedChange={setTex} />
+              </div>
             )}
           </div>
         </div>
 
-        <AlertDialogFooter>
+        <AlertDialogFooter inert={gated}>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
           <Button
             disabled={busy}
             onClick={() => {
               setBusy(true);
-              void onCreate({ kind, orchard, sapling, tex, label }).finally(
-                () => setBusy(false),
-              );
+              void onCreate({ kind, tex, label }).finally(() => setBusy(false));
             }}
           >
             Create
           </Button>
         </AlertDialogFooter>
+
+        {kind === "transparent" && (
+          <section inert={!gated} className="address-new-cover">
+            <div className="flex flex-1 flex-col items-center justify-center text-center">
+              <CautionSign />
+              <h3 className="mt-4 font-heading text-base font-semibold">
+                Transparent addresses are unsafe
+              </h3>
+              <p className="mt-2 text-sm leading-relaxed text-balance text-muted-foreground">
+                Legacy t‑addresses are not post‑quantum secure. We recommend
+                that you generate post‑quantum addresses (Bonsai) from a
+                spending wallet.
+              </p>
+            </div>
+            <AlertDialogFooter>
+              <Button variant="outline" onClick={() => setKind("unified")}>
+                Use shielded
+              </Button>
+              <Button onClick={() => setAccepted(true)}>I understand</Button>
+            </AlertDialogFooter>
+          </section>
+        )}
       </AlertDialogContent>
     </AlertDialog>
   );

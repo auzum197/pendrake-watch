@@ -491,13 +491,9 @@ export class FakeDaemon {
         const newest = all[all.length - 1];
         const reuse =
           kind === "transparent" && newest && newest.firstReceived === null;
-        const pools: Pool[] = [];
-        if (kind === "transparent") pools.push("transparent");
-        else {
-          if (bool(args, "orchard")) pools.push("orchard");
-          if (bool(args, "sapling")) pools.push("sapling");
-          if (pools.length === 0) throw "a unified address needs a receiver";
-        }
+        const pools: Pool[] = [
+          kind === "transparent" ? "transparent" : "orchard",
+        ];
         const target = reuse
           ? newest
           : madeAddress(

@@ -463,21 +463,8 @@ async fn get_addresses() -> Result<Value, String> {
 }
 
 #[tauri::command]
-async fn new_address(
-    kind: AddressKind,
-    orchard: bool,
-    sapling: bool,
-    tex: bool,
-    label: String,
-) -> Result<Value, String> {
-    request(Call::NewAddress(NewAddressArgs {
-        kind,
-        orchard,
-        sapling,
-        tex,
-        label,
-    }))
-    .await
+async fn new_address(kind: AddressKind, tex: bool, label: String) -> Result<Value, String> {
+    request(Call::NewAddress(NewAddressArgs { kind, tex, label })).await
 }
 
 #[tauri::command]

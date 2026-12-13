@@ -6,7 +6,7 @@ import { formatTxDate, splitAddress } from "@/lib/format";
 import type { AddressKind, Pool } from "@/lib/ipc";
 
 export const KIND_LABEL: Record<AddressKind, string> = {
-  unified: "Unified",
+  unified: "Shielded",
   transparent: "Transparent",
 };
 

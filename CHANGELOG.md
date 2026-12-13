@@ -1,5 +1,19 @@
 # Pendrake Watch — Update log
 
+## 2026-12-12: ekdromos for NU8, Orchard-only new addresses
+
+Pendrake moved to the ekdromos release that builds on zakura-common 7.0.0-alpha.8, which adds NU8. NU8 is active on testnet from height 4,726,000 and has no mainnet height yet. The wallet file layout did not change.
+
+A new unified address now carries the Orchard receiver only. The Sapling pool takes no new value from NU8 (ZIP 219), and ekdromos refuses a Sapling receiver in a new address once NU8 is active, so the Orchard and Sapling switches in the New address dialog are locked, Orchard on and Sapling off, and `new_address` lost the two fields. Addresses made earlier keep their Sapling receiver, and the Wallet still scans Sapling notes and shows the Sapling balance.
+
+The Addresses view now says Shielded where it said Unified, on the tab, in the New address dialog and in the address panel. The wire kind is still `unified`.
+
+A transparent address is a legacy one: it is not post-quantum secure, and a full viewing key cannot carry a post-quantum item, so Pendrake cannot make a better one. Selecting Transparent in the New address dialog now covers the form with that explanation, and the form comes back after "I understand". The accept lasts until the dialog closes. The panel of an existing transparent address carries one line that says the same.
+
+A UFVK with a P2SH viewing item (ZIP 316 Revision 2) reports the transparent Pool.
+
+---
+
 ## 2026-10-29: restart from the sync error pill
 
 A Wallet that hits a sync error used to sit on an amber "Sync error" pill with nothing to do but wait out the engine's backoff, which doubles round after round. The pill on the dashboard is now a button: clicking it asks the daemon for a fresh round immediately (`restart_sync`), for the moment the cause is fixed — the router rebooted, the Indexer came back — and waiting feels silly. It starts no round the loop wouldn't start itself; if the Indexer is still down the round fails and the backoff resumes. Wrong chain stays inert, since retrying the same Indexer cannot fix an anchor mismatch; the Indexer switch in Settings remains the way out.
