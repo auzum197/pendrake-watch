@@ -1064,6 +1064,10 @@ pub struct Tx {
     /// The transaction's outputs the Wallet can see, both directions, carried so
     /// the GUI can show per-note Pool/value/memo and the has-memo indicator.
     pub notes: Vec<Note>,
+    /// Set when the transaction has v7 bundles this version cannot read. Funds in
+    /// them are missing from `value_zat`, `net_zat`, `notes` and the balance.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub unrecognized: bool,
 }
 
 #[cfg(test)]

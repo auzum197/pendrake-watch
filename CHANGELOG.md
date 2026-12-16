@@ -1,5 +1,15 @@
 # Pendrake Watch — Update log
 
+## 2026-12-16: NU8 on mainnet, transactions with unknown bundles
+
+Pendrake moved to the ekdromos release that builds on zakura-common 7.0.0, which sets the mainnet NU8 activation at height 3,685,000. The wallet file layout is now 42. Layout 41 is still read, but an earlier Pendrake cannot open a file that this version has written.
+
+A v7 transaction can carry a bundle type or variant that this version does not know, and such a transaction used to stop the sync. The sync now reads the bundles it knows, stores the transaction with its original bytes and goes on (`UnrecognizedBundlePolicy::Store`). Funds in an unknown bundle are missing from the amounts and the balance, so `Tx` gained an `unrecognized` flag and the transaction page shows a warning when it is set.
+
+The gRPC bindings ship with their generated code, so building no longer needs `protoc`.
+
+---
+
 ## 2026-12-12: ekdromos for NU8, Orchard-only new addresses
 
 Pendrake moved to the ekdromos release that builds on zakura-common 7.0.0-alpha.8, which adds NU8. NU8 is active on testnet from height 4,726,000 and has no mainnet height yet. The wallet file layout did not change.

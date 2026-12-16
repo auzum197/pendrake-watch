@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useCanGoBack, useParams, useRouter } from "@tanstack/react-router";
-import { IconArrowLeft } from "@tabler/icons-react";
+import { IconAlertTriangle, IconArrowLeft } from "@tabler/icons-react";
 import { getTransaction, onSyncEvent, type Note, type Tx } from "@/lib/ipc";
 import {
   formatBlock,
@@ -149,6 +149,17 @@ export function TxDetailPage() {
       {!loading && !tx && (
         <p className="text-sm text-muted-foreground">
           This transaction isn't in the wallet yet. It may still be syncing.
+        </p>
+      )}
+
+      {tx?.unrecognized && (
+        <p className="flex items-start gap-2 text-sm text-muted-foreground">
+          <IconAlertTriangle
+            aria-hidden
+            className="mt-0.5 size-4 shrink-0 text-amber-400"
+          />
+          This version of Pendrake cannot read every part of this transaction.
+          The amounts here and your balance may be incomplete.
         </p>
       )}
 

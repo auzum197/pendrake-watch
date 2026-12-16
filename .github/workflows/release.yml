@@ -110,9 +110,6 @@ jobs:
 
       - uses: extractions/setup-just@v3
 
-      - name: Install protoc
-        run: brew install protobuf
-
       # The Swift helper is not part of the Tauri bundle. It builds on one
       # matrix leg so a release still catches breakage in it.
       - name: Build macOS helper
@@ -215,8 +212,7 @@ jobs:
             librsvg2-dev \
             libxdo-dev \
             libssl-dev \
-            build-essential \
-            protobuf-compiler
+            build-essential
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -306,9 +302,6 @@ jobs:
             src-tauri
 
       - uses: extractions/setup-just@v3
-
-      - name: Install protoc
-        run: choco install protoc -y
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile

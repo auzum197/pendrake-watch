@@ -32,7 +32,9 @@ use pendrake_ipc::{
 use tokio::sync::broadcast::{self, error::RecvError};
 use tokio::sync::{Mutex, Notify, RwLock};
 
-use pepper_sync::config::{PerformanceLevel, SyncConfig, TransparentAddressDiscovery};
+use pepper_sync::config::{
+    PerformanceLevel, SyncConfig, TransparentAddressDiscovery, UnrecognizedBundlePolicy,
+};
 use pepper_sync::events::{ScanTiming, SequencedSyncEvent, SyncEvent as LibSyncEvent};
 use zcash_keys::keys::UnifiedFullViewingKey;
 use zcash_primitives::transaction::TxId;
@@ -2632,6 +2634,7 @@ fn wallet_settings() -> WalletSettings {
         sync_config: SyncConfig {
             transparent_address_discovery: TransparentAddressDiscovery::minimal(),
             performance_level: PerformanceLevel::Medium,
+            unrecognized_bundles: UnrecognizedBundlePolicy::Store,
             ..SyncConfig::default()
         },
         min_confirmations: std::num::NonZeroU32::new(1).unwrap(),
@@ -2807,6 +2810,7 @@ fn map_tx(s: &TransactionSummary, spent_by: &HashMap<String, u64>) -> Tx {
             TxStatus::Pending
         },
         notes: map_notes(s),
+        unrecognized: s.unrecognized.is_some(),
     }
 }
 
@@ -4061,6 +4065,11 @@ mod tests {
 
     use ekdromos::wallet::summary::data::{BasicNoteSummary, SendType};
     use ekdromos_common::status::ConfirmationStatus;
+    use ekdromos_common::transaction::ChainTransaction;
+    use zcash_primitives::transaction::v7::{
+        BundleData, BundleId, BundleType, BundleVariant, Envelope, Header,
+    };
+    use zcash_protocol::consensus::BranchId;
 
     fn txid(byte: u8) -> TxId {
         TxId::from_bytes([byte; 32])
@@ -4084,6 +4093,7 @@ mod tests {
             value: display,
             fee: None,
             zip233_amount: 0,
+            unrecognized: None,
             zec_price: None,
             ironwood_notes: vec![],
             orchard_notes: received
@@ -4104,6 +4114,34 @@ mod tests {
 
     fn net_of(s: &TransactionSummary, spent_by: &HashMap<String, u64>) -> i64 {
         map_tx(s, spent_by).net_zat.parse().unwrap()
+    }
+
+    #[test]
+    fn a_transaction_with_an_unknown_bundle_is_flagged() {
+        let bundle = BundleId::new(BundleType::new(9), BundleVariant::V0);
+        let envelope = Envelope::new(
+            Header {
+                consensus_branch_id: BranchId::Nu8.into(),
+                expiry_height: 0,
+            },
+            vec![],
+            vec![BundleData {
+                bundle,
+                data: vec![1],
+            }],
+            vec![],
+        )
+        .unwrap();
+        let mut bytes = Vec::new();
+        envelope.write(&mut bytes).unwrap();
+        let (_, unrecognized) = ChainTransaction::read(&bytes, BranchId::Nu8)
+            .unwrap()
+            .into_parts();
+
+        let mut s = summary(0xAA, TransactionKind::Received, 0, vec![]);
+        assert!(!map_tx(&s, &HashMap::new()).unrecognized);
+        s.unrecognized = unrecognized;
+        assert!(map_tx(&s, &HashMap::new()).unrecognized);
     }
 
     // The invariant the balance chart leans on: summed over the whole history, each
