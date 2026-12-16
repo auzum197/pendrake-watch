@@ -1,5 +1,13 @@
 # Pendrake Watch — Update log
 
+## 2026-12-16: Revision 2 unified addresses
+
+Pendrake moved to the ekdromos release that makes ZIP 316 Revision 2 the default for unified addresses. The Wallet's shielded addresses now start with `zu1` in place of `u1`, and so do the recipients in a transaction. The receivers are the same, so a payment to the older form of an address still arrives and counts for the same row, and labels are kept. A sender without support for Revision 2 cannot read the new form, and Pendrake does not show the older one.
+
+A payment to a post-quantum address is a separate list in ekdromos now. The transaction page shows it as a transparent output with its `tu1` address, as before. Pendrake does not watch post-quantum receivers yet.
+
+---
+
 ## 2026-12-16: sync errors on discarded nullifiers and stale commitments
 
 A Wallet could stop with `action commitment: expected 32 bytes, found 0`. ekdromos discards the nullifiers of some scanned ranges and asks the Indexer for them again later. That answer carries the nullifier of each action and nothing else, and ekdromos read it as a full compact block. The new ekdromos release reads nullifiers on their own, so the sync goes on.

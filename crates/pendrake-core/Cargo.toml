@@ -8,9 +8,9 @@ description = "Pendrake core: ekdromos watch-only wallet construction and wallet
 [dependencies]
 pendrake-ipc = { path = "../pendrake-ipc" }
 
-ekdromos = { git = "https://github.com/auzum197/zingolib", rev = "8427bf218cd7bef1f6fffd75078c28a86c958598" }
-pepper-sync = { git = "https://github.com/auzum197/zingolib", rev = "8427bf218cd7bef1f6fffd75078c28a86c958598" }
-lightwallet-grpc-client = { git = "https://github.com/auzum197/zingolib", rev = "8427bf218cd7bef1f6fffd75078c28a86c958598" }
+ekdromos = { git = "https://github.com/auzum197/zingolib", rev = "f0edbdacae2511804d945fe064af1e89f2e66abe" }
+pepper-sync = { git = "https://github.com/auzum197/zingolib", rev = "f0edbdacae2511804d945fe064af1e89f2e66abe" }
+lightwallet-grpc-client = { git = "https://github.com/auzum197/zingolib", rev = "f0edbdacae2511804d945fe064af1e89f2e66abe" }
 
 # The zakura generation: the zcash_* crates renamed for the Nu7 era, matching the
 # stack ekdromos builds against. Same lib names, so the import paths
@@ -69,5 +69,5 @@ tonic = "0.14"
 tempfile = "3"
 # ConfirmationStatus, to stamp the hand-built TransactionSummary fixtures the
 # net-delta tests work from.
-ekdromos-common = { git = "https://github.com/auzum197/zingolib", rev = "8427bf218cd7bef1f6fffd75078c28a86c958598" }
+ekdromos-common = { git = "https://github.com/auzum197/zingolib", rev = "f0edbdacae2511804d945fe064af1e89f2e66abe" }
 

@@ -160,10 +160,10 @@ function amount(r: Rng, typical: number): number {
 function unifiedAddress(r: Rng, network: Network): string {
   const hrp =
     network === "regtest"
-      ? "uregtest1"
+      ? "zuregtest1"
       : network === "testnet"
-        ? "utest1"
-        : "u1";
+        ? "zutest1"
+        : "zu1";
   return hrp + r.chars(BECH32, 139);
 }
 

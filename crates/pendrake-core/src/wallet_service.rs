@@ -49,7 +49,9 @@ use ekdromos::lightclient::{Encryption, LightClient, Unlock};
 use ekdromos::wallet::balance::AccountBalance;
 use ekdromos::wallet::encryption::EncryptionConfig;
 use ekdromos::wallet::error::KeyError;
-use ekdromos::wallet::keys::unified::ReceiverSelection;
+use ekdromos::wallet::keys::unified::{
+    default_encoding, ReceiverSelection, WalletUnifiedAddressId,
+};
 use ekdromos::wallet::output::SpendStatus;
 use ekdromos::wallet::summary::data::{
     Scope, TransactionKind, TransactionSummaries, TransactionSummary,
@@ -1140,7 +1142,10 @@ impl WalletService {
 
         if let Ok(summaries) = client.transaction_summaries(true).await {
             let spent_by = spent_value_by_tx(&summaries);
-            *w.txs.write().await = summaries.iter().map(|s| map_tx(s, &spent_by)).collect();
+            *w.txs.write().await = summaries
+                .iter()
+                .map(|s| map_tx(s, &spent_by, &client.chain_type()))
+                .collect();
         }
         let mut confirmed_total = None;
         if let Ok(bal) = client.account_balance(AccountId::ZERO).await {
@@ -1197,7 +1202,14 @@ impl WalletService {
                     time: time(c.output_id().txid()),
                 })
                 .collect();
-            let unified = wallet.unified_addresses().iter().map(|(id, ua)| {
+            let shielded = wallet
+                .unified_addresses()
+                .into_iter()
+                .filter_map(|(id, ua)| match id {
+                    WalletUnifiedAddressId::Shielded(id) => Some((id, ua)),
+                    WalletUnifiedAddressId::PqTransparent(_) => None,
+                });
+            let unified = shielded.map(|(id, ua)| {
                 let tallies = [
                     ua.orchard()
                         .map(|r| tally(Pool::Orchard, &r.to_raw_address_bytes(), &orchard)),
@@ -1210,7 +1222,7 @@ impl WalletService {
                 address_row(
                     AddressKind::Unified,
                     id,
-                    ua.encode(&chain),
+                    default_encoding(&chain, &ua),
                     meta,
                     tallies.into_iter().flatten().collect(),
                 )
@@ -2458,7 +2470,8 @@ impl WalletService {
             // mid-scan the way a gained-only delta would. refresh_snapshot recomputes the
             // exact value (gained − lost, which also credits self-authored income) at the
             // end of the round. Falls back to gained-only when the fee is unknown.
-            let mut tx = map_tx(summary, &HashMap::new());
+            let chain = chain_of(w.meta.read().await.network);
+            let mut tx = map_tx(summary, &HashMap::new(), &chain);
             if let Some(delta) = summary.balance_delta() {
                 tx.net_zat = delta.to_string();
             }
@@ -2777,7 +2790,7 @@ fn spent_value_by_tx(summaries: &TransactionSummaries) -> HashMap<String, u64> {
     spent_by
 }
 
-fn map_tx(s: &TransactionSummary, spent_by: &HashMap<String, u64>) -> Tx {
+fn map_tx(s: &TransactionSummary, spent_by: &HashMap<String, u64>, chain: &ChainType) -> Tx {
     let confirmed = s.status.is_confirmed();
     // The net change to the wallet's balance: the value of the notes this transaction
     // creates for the wallet, minus the value of the notes it spends. Unlike `value`
@@ -2811,7 +2824,7 @@ fn map_tx(s: &TransactionSummary, spent_by: &HashMap<String, u64>) -> Tx {
         } else {
             TxStatus::Pending
         },
-        notes: map_notes(s),
+        notes: map_notes(s, chain),
         unrecognized: s.unrecognized.is_some(),
     }
 }
@@ -2830,7 +2843,7 @@ fn clean_memo(memo: &Option<String>) -> Option<String> {
 /// across four shielded vectors; transparent coins carry value but no memo. Sent
 /// outputs keep their recipient address, preferring the unified address the user
 /// sent to over the per-pool receiver.
-fn map_notes(s: &TransactionSummary) -> Vec<Note> {
+fn map_notes(s: &TransactionSummary, chain: &ChainType) -> Vec<Note> {
     let mut notes = Vec::new();
 
     for (pool, vec) in [
@@ -2888,6 +2901,16 @@ fn map_notes(s: &TransactionSummary) -> Vec<Note> {
             value_zat: c.value.to_string(),
             memo: None,
             recipient: Some(c.recipient.clone()),
+        });
+    }
+    for c in &s.outgoing_pq_coins {
+        notes.push(Note {
+            pool: Pool::Transparent,
+            direction: NoteDirection::Sent,
+            output_index: c.output_index,
+            value_zat: c.value.to_string(),
+            memo: None,
+            recipient: Some(default_encoding(chain, &c.recipient.address())),
         });
     }
 
@@ -3739,6 +3762,7 @@ mod tests {
         assert!(before
             .iter()
             .all(|a| a.id != made.id && a.address != made.address));
+        assert!(made.address.starts_with("zu1"));
         assert_eq!(made.label.as_deref(), Some("Rent"));
         let pools: Vec<_> = made.receivers.iter().map(|r| r.pool).collect();
         assert_eq!(pools, [Pool::Orchard]);
@@ -4065,11 +4089,12 @@ mod tests {
         assert!(!service.session_locked());
     }
 
-    use ekdromos::wallet::summary::data::{BasicNoteSummary, SendType};
+    use ekdromos::wallet::summary::data::{BasicNoteSummary, OutgoingPqCoinSummary, SendType};
+    use ekdromos_common::pq::PqReceiver;
     use ekdromos_common::status::ConfirmationStatus;
     use ekdromos_common::transaction::ChainTransaction;
     use zcash_primitives::transaction::v7::{
-        BundleData, BundleId, BundleType, BundleVariant, Envelope, Header,
+        pq_parameters, BundleData, BundleId, BundleType, BundleVariant, Envelope, Header,
     };
     use zcash_protocol::consensus::BranchId;
 
@@ -4111,11 +4136,16 @@ mod tests {
             outgoing_orchard_notes: vec![],
             outgoing_sapling_notes: vec![],
             outgoing_transparent_coins: vec![],
+            pq_coins: vec![],
+            outgoing_pq_coins: vec![],
         }
     }
 
     fn net_of(s: &TransactionSummary, spent_by: &HashMap<String, u64>) -> i64 {
-        map_tx(s, spent_by).net_zat.parse().unwrap()
+        map_tx(s, spent_by, &ChainType::Mainnet)
+            .net_zat
+            .parse()
+            .unwrap()
     }
 
     #[test]
@@ -4141,9 +4171,26 @@ mod tests {
             .into_parts();
 
         let mut s = summary(0xAA, TransactionKind::Received, 0, vec![]);
-        assert!(!map_tx(&s, &HashMap::new()).unrecognized);
+        assert!(!map_tx(&s, &HashMap::new(), &ChainType::Mainnet).unrecognized);
         s.unrecognized = unrecognized;
-        assert!(map_tx(&s, &HashMap::new()).unrecognized);
+        assert!(map_tx(&s, &HashMap::new(), &ChainType::Mainnet).unrecognized);
+    }
+
+    #[test]
+    fn a_post_quantum_payment_names_its_recipient() {
+        let mut s = summary(0xAA, TransactionKind::Sent(SendType::Send), 5, vec![]);
+        s.outgoing_pq_coins = vec![OutgoingPqCoinSummary {
+            value: 5,
+            recipient: PqReceiver {
+                parameters: pq_parameters(0, 1).unwrap(),
+                commitment: [1; 32],
+            },
+            output_index: 0,
+        }];
+        let notes = map_tx(&s, &HashMap::new(), &ChainType::Mainnet).notes;
+        assert_eq!(notes.len(), 1);
+        assert_eq!(notes[0].value_zat, "5");
+        assert!(notes[0].recipient.as_ref().unwrap().starts_with("tu1"));
     }
 
     // The invariant the balance chart leans on: summed over the whole history, each
