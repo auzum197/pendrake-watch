@@ -37,7 +37,7 @@ export type ViewMode = Wire.ViewMode;
 export type WalletAddress = Wire.WalletAddress;
 export type AddressKind = Wire.AddressKind;
 export type AddressReceiver = Wire.AddressReceiver;
-export type AddressRevision = Wire.AddressRevision;
+export type AddressFormat = Wire.AddressFormat;
 export type AddressPreview = Wire.AddressPreview;
 export type WalletNote = Wire.WalletNote;
 export type WalletState = Wire.WalletState;
@@ -185,14 +185,16 @@ export function setWalletLabel(
 }
 
 export type NewAddress = {
-  kind: AddressKind;
-  tex: boolean;
-  revision: AddressRevision;
+  format: AddressFormat;
   label: string;
 };
 
 export function previewAddress(): Promise<AddressPreview> {
   return invoke("preview_address");
+}
+
+export function importPqKey(viewingKey: string): Promise<AddressPreview> {
+  return invoke("import_pq_key", { viewingKey });
 }
 
 export function newAddress(spec: NewAddress): Promise<WalletAddress> {

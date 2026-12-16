@@ -6,7 +6,9 @@ Pendrake moved to the ekdromos release that makes ZIP 316 Revision 2 the default
 
 The dialog also shows the shortened address before it is made. `preview_address` derives it in the daemon and changes nothing in the Wallet.
 
-A payment to a post-quantum address is a separate list in ekdromos now. The transaction page shows it as a transparent output with its `tu1` address, as before. Pendrake does not watch post-quantum receivers yet.
+A payment to a post-quantum address is a separate list in ekdromos now. The transaction page shows it as a transparent output with its `tu1` address, as before.
+
+A transparent address is now a post-quantum one by default, a Revision 2 `tu1` address with that receiver alone. A full viewing key cannot derive the receiver, so the dialog first asks for the post-quantum viewing key that the spending wallet exports (`import_pq_key`). Each Wallet has one such address, available from NU8. Its coins count in the transparent balance, the notes and the history. A legacy `t1` address, with TEX as an option, is the second choice, and the notice that covered the form is gone.
 
 ---
 

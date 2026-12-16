@@ -13,10 +13,11 @@ import { Button } from "@/components/ui/button/button";
 import { Input } from "@/components/ui/input/input";
 import { Label } from "@/components/ui/label/label";
 import { Switch } from "@/components/ui/switch/switch";
+import { formatBlock } from "@/lib/format";
 import type {
+  AddressFormat,
   AddressKind,
   AddressPreview,
-  AddressRevision,
   NewAddress,
 } from "@/lib/ipc";
 import { KIND_LABEL, ShortAddress } from "./address-text";
@@ -40,42 +41,29 @@ const KINDS: { value: AddressKind; label: string }[] = [
   { value: "transparent", label: KIND_LABEL.transparent },
 ];
 
-const REVISIONS: { value: AddressRevision; label: string }[] = [
-  { value: "r2", label: "Rev 2" },
-  { value: "r0", label: "Rev 0" },
-];
+const FORMATS: Record<AddressKind, { value: AddressFormat; label: string }[]> =
+  {
+    unified: [
+      { value: "r2", label: "Revision 2" },
+      { value: "r0", label: "Revision 0" },
+    ],
+    transparent: [
+      { value: "pq", label: "Post-quantum" },
+      { value: "legacy", label: "Legacy" },
+    ],
+  };
 
-function CautionSign() {
-  const fill = useId();
-  return (
-    <svg
-      aria-hidden
-      viewBox="0 0 48 48"
-      className="size-12 drop-shadow-lg"
-      fill="none"
-    >
-      <defs>
-        <linearGradient id={fill} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#ffe14d" />
-          <stop offset="1" stopColor="#ffb300" />
-        </linearGradient>
-      </defs>
-      <path
-        d="M24 9.5 41.5 39h-35z"
-        fill={`url(#${fill})`}
-        stroke={`url(#${fill})`}
-        strokeWidth="7"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M24 18.5v11"
-        stroke="#1c1c1e"
-        strokeWidth="3.8"
-        strokeLinecap="round"
-      />
-      <circle cx="24" cy="36" r="2.3" fill="#1c1c1e" />
-    </svg>
-  );
+function noteFor(format: AddressFormat, needsKey: boolean): string {
+  if (needsKey)
+    return "Paste the post-quantum viewing key that your spending wallet exports.";
+  switch (format) {
+    case "r0":
+      return "For a sender that cannot read zu1 addresses.";
+    case "pq":
+      return "This wallet has one. Payments to it are publicly linked.";
+    default:
+      return "Orchard receiver only.";
+  }
 }
 
 export function NewAddressDialog({
@@ -83,38 +71,65 @@ export function NewAddressDialog({
   initialKind,
   preview,
   onOpenChange,
+  onImportKey,
   onCreate,
 }: {
   open: boolean;
   initialKind: AddressKind;
   preview: AddressPreview | null;
   onOpenChange: (open: boolean) => void;
+  onImportKey: (viewingKey: string) => Promise<void>;
   onCreate: (spec: NewAddress) => Promise<void>;
 }) {
   const labelId = useId();
   const texId = useId();
   const [label, setLabel] = useState("");
   const [kind, setKind] = useState(initialKind);
+  const [picked, setPicked] = useState<AddressFormat>(
+    FORMATS[initialKind][0].value,
+  );
   const [tex, setTex] = useState(false);
-  const [revision, setRevision] = useState<AddressRevision>("r2");
+  const [pqKey, setPqKey] = useState("");
+  const [keyError, setKeyError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [accepted, setAccepted] = useState(false);
-  const gated = kind === "transparent" && !accepted;
   const [wasOpen, setWasOpen] = useState(open);
+
+  function pickKind(next: AddressKind) {
+    setKind(next);
+    setPicked(FORMATS[next][0].value);
+  }
 
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) {
-      setKind(initialKind);
+      pickKind(initialKind);
       setLabel("");
       setTex(false);
-      setRevision("r2");
-      setAccepted(false);
+      setPqKey("");
+      setKeyError(null);
     }
   }
 
-  const encoding = kind === "unified" ? revision : tex ? "tex" : "transparent";
-  const next = preview?.[encoding];
+  const format = picked === "legacy" && tex ? "tex" : picked;
+  const needsKey = format === "pq" && preview?.needsPqKey === true;
+  const next = preview?.[format];
+
+  async function importKey() {
+    setBusy(true);
+    setKeyError(null);
+    try {
+      await onImportKey(pqKey);
+    } catch (e) {
+      setKeyError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function create() {
+    setBusy(true);
+    await onCreate({ format, label }).finally(() => setBusy(false));
+  }
 
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
@@ -127,7 +142,7 @@ export function NewAddressDialog({
           <AlertDialogTitle>New address</AlertDialogTitle>
         </AlertDialogHeader>
 
-        <div inert={gated} className="flex flex-col gap-6">
+        <div className="flex flex-col gap-6">
           <div className="flex flex-col gap-2">
             <Label htmlFor={labelId}>Label</Label>
             <Input
@@ -139,86 +154,94 @@ export function NewAddressDialog({
             />
           </div>
 
-          <Segmented
-            tone="neutral"
-            value={kind}
-            onChange={setKind}
-            options={KINDS}
-          />
-
-          <div className="flex h-11 items-center justify-between">
-            {kind === "unified" ? (
-              <>
-                <span className="text-sm font-medium">Revision</span>
-                <div className="w-44">
-                  <Segmented
-                    tone="neutral"
-                    value={revision}
-                    onChange={setRevision}
-                    options={REVISIONS}
-                  />
+          <div className="flex flex-col gap-3">
+            <Segmented
+              tone="neutral"
+              value={kind}
+              onChange={pickKind}
+              options={KINDS}
+            />
+            <Segmented
+              key={kind}
+              tone="neutral"
+              value={picked}
+              onChange={setPicked}
+              options={FORMATS[kind]}
+            />
+            <div className="flex h-8 items-center justify-center text-center text-xs text-muted-foreground">
+              {picked === "legacy" ? (
+                <div className="address-new-swap flex w-full items-center justify-between">
+                  <Label htmlFor={texId}>TEX</Label>
+                  <Switch id={texId} checked={tex} onCheckedChange={setTex} />
                 </div>
-              </>
-            ) : (
-              <>
-                <Label htmlFor={texId}>TEX</Label>
-                <Switch id={texId} checked={tex} onCheckedChange={setTex} />
-              </>
-            )}
+              ) : needsKey && keyError ? (
+                <p role="alert" className="line-clamp-2 text-destructive">
+                  {keyError}
+                </p>
+              ) : (
+                <p
+                  key={`${format}-${needsKey}`}
+                  className="address-new-swap text-balance"
+                >
+                  {noteFor(format, needsKey)}
+                </p>
+              )}
+            </div>
           </div>
 
-          <div
-            aria-label="Address preview"
-            className="address-new-field flex h-11 items-center justify-center rounded-lg text-sm"
-          >
-            {next ? (
-              <ShortAddress address={next} />
+          <div className="flex h-9 items-center justify-center">
+            {needsKey ? (
+              <Input
+                value={pqKey}
+                aria-label="Post-quantum viewing key"
+                aria-invalid={keyError !== null}
+                placeholder="uvi1…"
+                spellCheck={false}
+                autoComplete="off"
+                className="address-new-field font-mono"
+                onChange={(e) => {
+                  setPqKey(e.target.value);
+                  setKeyError(null);
+                }}
+              />
+            ) : next ? (
+              <output
+                key={next}
+                aria-label="Address preview"
+                className="address-new-swap text-base"
+              >
+                <ShortAddress address={next} />
+              </output>
             ) : (
               preview && (
-                <span className="text-muted-foreground">
-                  Not available for this wallet
-                </span>
+                <p className="text-sm text-muted-foreground">
+                  {format === "pq" && preview.pqFrom !== undefined
+                    ? `Available from block ${formatBlock(preview.pqFrom)}`
+                    : "Not available for this wallet"}
+                </p>
               )
             )}
           </div>
         </div>
 
-        <AlertDialogFooter inert={gated}>
+        <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <Button
-            disabled={busy || (preview !== null && !next)}
-            onClick={() => {
-              setBusy(true);
-              void onCreate({ kind, tex, revision, label }).finally(() =>
-                setBusy(false),
-              );
-            }}
-          >
-            Create
-          </Button>
+          {needsKey ? (
+            <Button
+              disabled={busy || pqKey.trim() === ""}
+              onClick={() => void importKey()}
+            >
+              Add key
+            </Button>
+          ) : (
+            <Button
+              disabled={busy || (preview !== null && !next)}
+              onClick={() => void create()}
+            >
+              Create
+            </Button>
+          )}
         </AlertDialogFooter>
-
-        {kind === "transparent" && (
-          <section inert={!gated} className="address-new-cover">
-            <div className="flex flex-1 flex-col items-center justify-center text-center">
-              <CautionSign />
-              <h3 className="mt-4 font-heading text-base font-semibold">
-                Transparent addresses are unsafe
-              </h3>
-              <p className="mt-2 text-sm leading-relaxed text-balance text-muted-foreground">
-                Legacy t‑addresses are not post‑quantum secure. We recommend
-                that you generate post‑quantum addresses (Bonsai) from a
-                spending wallet.
-              </p>
-            </div>
-            <AlertDialogFooter>
-              <Button variant="outline" onClick={() => setKind("unified")}>
-                Use shielded
-              </Button>
-              <Button onClick={() => setAccepted(true)}>I understand</Button>
-            </AlertDialogFooter>
-          </section>
-        )}
       </AlertDialogContent>
     </AlertDialog>
   );

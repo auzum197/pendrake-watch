@@ -466,6 +466,7 @@ export function buildAddresses(identity: Identity, txs: Tx[]): WalletAddress[] {
     kind,
     label: null,
     tex: false,
+    postQuantum: false,
     address:
       kind === "unified"
         ? unifiedAddress(r, identity.network)
@@ -579,9 +580,25 @@ export function madeAddress(
         : transparentAddress(r, network),
     label: null,
     tex: false,
+    postQuantum: false,
     receivers: pools.map((pool) => ({ pool, received: 0 })),
     firstReceived: null,
     txids: [],
+  };
+}
+
+export function pqAddress(network: Network, seed: string): WalletAddress {
+  const hrp =
+    network === "regtest"
+      ? "turegtest1"
+      : network === "testnet"
+        ? "tutest1"
+        : "tu1";
+  return {
+    ...madeAddress(network, "transparent", ["transparent"], 0, seed),
+    id: "q0",
+    address: hrp + rng(hashSeed(`${seed}:pq`)).chars(BECH32, 89),
+    postQuantum: true,
   };
 }
 

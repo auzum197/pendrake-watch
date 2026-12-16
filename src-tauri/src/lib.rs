@@ -12,7 +12,7 @@ use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
 use pendrake_ipc::{
-    AddressKind, AddressRevision, BirthdayInput, Call, ExportUfvkArgs, GetTransactionArgs,
+    AddressFormat, BirthdayInput, Call, ExportUfvkArgs, GetTransactionArgs, ImportPqKeyArgs,
     ImportUfvkArgs, Network, NewAddressArgs, ParseUfvkArgs, RemoveArgs, Request, RescanArgs,
     RestartSyncArgs, SelectWalletArgs, SetAddressLabelArgs, SetDiscreetArgs, SetFiatEnabledArgs,
     SetIndexerArgs, SetNotificationsArgs, SetWalletLabelArgs, UnlockArgs, VerifyPassphraseArgs,
@@ -468,19 +468,13 @@ async fn preview_address() -> Result<Value, String> {
 }
 
 #[tauri::command]
-async fn new_address(
-    kind: AddressKind,
-    tex: bool,
-    revision: AddressRevision,
-    label: String,
-) -> Result<Value, String> {
-    request(Call::NewAddress(NewAddressArgs {
-        kind,
-        tex,
-        revision,
-        label,
-    }))
-    .await
+async fn import_pq_key(viewing_key: String) -> Result<Value, String> {
+    request(Call::ImportPqKey(ImportPqKeyArgs { viewing_key })).await
+}
+
+#[tauri::command]
+async fn new_address(format: AddressFormat, label: String) -> Result<Value, String> {
+    request(Call::NewAddress(NewAddressArgs { format, label })).await
 }
 
 #[tauri::command]
@@ -786,6 +780,7 @@ pub fn run() {
             get_wallet_state,
             get_addresses,
             preview_address,
+            import_pq_key,
             new_address,
             set_address_label,
             get_sync_status,
