@@ -385,6 +385,11 @@ pub enum AddressKind {
 pub struct AddressReceiver {
     pub pool: Pool,
     pub received: u32,
+    /// The height from which the Pool takes no new value, on a chain that has one:
+    /// NU8 for Sapling (ZIP 219).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "bindings", ts(optional))]
+    pub closes_at: Option<u32>,
 }
 
 /// The network a UFVK declares. Kept separate from [`Network`] so the decode

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { getRouteApi } from "@tanstack/react-router";
+import { Tooltip } from "radix-ui";
 import { AddressList } from "@/components/addresses/address-list";
 import { AddressPanel } from "@/components/addresses/address-panel";
 import { AddressTabs } from "@/components/addresses/address-tabs";
@@ -21,7 +22,8 @@ import "@/components/addresses/addresses.css";
 const route = getRouteApi("/app/addresses");
 
 export function AddressesPage() {
-  const { addresses } = useWalletData();
+  const { addresses, sync } = useWalletData();
+  const chainTip = sync?.chainTip ?? 0;
   const search = route.useSearch();
   const navigate = route.useNavigate();
   const kind = search.kind ?? "unified";
@@ -67,7 +69,7 @@ export function AddressesPage() {
   }
 
   return (
-    <>
+    <Tooltip.Provider delayDuration={200} skipDelayDuration={400}>
       <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
         <h1 className="font-heading text-xl font-bold">Addresses</h1>
 
@@ -79,6 +81,7 @@ export function AddressesPage() {
           <AddressList
             kind={kind}
             addresses={listed}
+            chainTip={chainTip}
             selected={selected?.id ?? null}
             onSelect={select}
             onAnchor={setAnchor}
@@ -88,6 +91,7 @@ export function AddressesPage() {
 
       <AddressPanel
         address={anchor ? selected : null}
+        chainTip={chainTip}
         anchor={anchor}
         onLabel={(label) => {
           if (selected) void rename(selected.id, label);
@@ -108,6 +112,6 @@ export function AddressesPage() {
         onOpenChange={setCreating}
         onCreate={create}
       />
-    </>
+    </Tooltip.Provider>
   );
 }

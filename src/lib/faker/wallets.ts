@@ -443,6 +443,11 @@ const UNIFIED_ADDRESSES = 4;
 const TRANSPARENT_ADDRESSES = 2;
 const SHIELDED_RECEIVERS: Pool[] = ["orchard", "sapling"];
 
+const NU8_HEIGHT: Partial<Record<Network, number>> = {
+  mainnet: 3_685_000,
+  testnet: 4_726_000,
+};
+
 function receiverFor(pool: Pool): Pool {
   return pool === "ironwood" ? "orchard" : pool;
 }
@@ -465,7 +470,11 @@ export function buildAddresses(identity: Identity, txs: Tx[]): WalletAddress[] {
       kind === "unified"
         ? unifiedAddress(r, identity.network)
         : transparentAddress(r, identity.network),
-    receivers: pools.map((pool) => ({ pool, received: 0 })),
+    receivers: pools.map((pool) => ({
+      pool,
+      received: 0,
+      closesAt: pool === "sapling" ? NU8_HEIGHT[identity.network] : undefined,
+    })),
     firstReceived: null,
     txids: [],
   });

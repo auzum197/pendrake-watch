@@ -6,6 +6,8 @@ Pendrake moved to the ekdromos release that builds on zakura-common 7.0.0, which
 
 A v7 transaction can carry a bundle type or variant that this version does not know, and such a transaction used to stop the sync. The sync now reads the bundles it knows, stores the transaction with its original bytes and goes on (`UnrecognizedBundlePolicy::Store`). Funds in an unknown bundle are missing from the amounts and the balance, so `Tx` gained an `unrecognized` flag and the transaction page shows a warning when it is set.
 
+An address with a Sapling receiver now carries a caution sign beside Sapling, in the Addresses list and in the address panel. Its tooltip names the block at which Sapling closes, and once NU8 is active it says that Sapling can no longer receive. The daemon sends the height as `closesAt` on the receiver. Discreet mode hides the sign in the list.
+
 The gRPC bindings ship with their generated code, so building no longer needs `protoc`.
 
 ---

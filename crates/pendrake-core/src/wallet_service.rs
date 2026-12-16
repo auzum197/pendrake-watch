@@ -38,7 +38,7 @@ use pepper_sync::config::{
 use pepper_sync::events::{ScanTiming, SequencedSyncEvent, SyncEvent as LibSyncEvent};
 use zcash_keys::keys::UnifiedFullViewingKey;
 use zcash_primitives::transaction::TxId;
-use zcash_protocol::consensus::BlockHeight;
+use zcash_protocol::consensus::{BlockHeight, NetworkUpgrade, Parameters};
 use zcash_protocol::value::Zatoshis;
 
 use ekdromos::config::REGTEST_NETWORK;
@@ -1149,6 +1149,7 @@ impl WalletService {
         }
 
         let chain = client.chain_type();
+        let sapling_closes_at = chain.activation_height(NetworkUpgrade::Nu8).map(u32::from);
         let named = w.meta.read().await.addresses.clone();
         let addrs = {
             let wallet = client.wallet().read().await;
@@ -1200,8 +1201,9 @@ impl WalletService {
                 let tallies = [
                     ua.orchard()
                         .map(|r| tally(Pool::Orchard, &r.to_raw_address_bytes(), &orchard)),
-                    ua.sapling()
-                        .map(|r| tally(Pool::Sapling, &r.to_bytes(), &sapling)),
+                    ua.sapling().map(|r| {
+                        tally(Pool::Sapling, &r.to_bytes(), &sapling).closing_at(sapling_closes_at)
+                    }),
                 ];
                 let id = address_id(AddressKind::Unified, id.address_index);
                 let meta = named.get(&id);

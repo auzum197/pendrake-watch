@@ -23,12 +23,20 @@ pub(crate) struct Tally {
     txids: Vec<String>,
 }
 
+impl Tally {
+    pub(crate) fn closing_at(mut self, height: Option<u32>) -> Self {
+        self.receiver.closes_at = height;
+        self
+    }
+}
+
 pub(crate) fn tally<R: PartialEq>(pool: Pool, recipient: &R, receipts: &[Receipt<R>]) -> Tally {
     let paid = || receipts.iter().filter(|r| r.recipient == *recipient);
     Tally {
         receiver: AddressReceiver {
             pool,
             received: paid().count() as u32,
+            closes_at: None,
         },
         first: paid().filter_map(|r| r.time).min(),
         txids: paid().map(|r| r.txid.clone()).collect(),
@@ -129,6 +137,13 @@ mod tests {
         let t = tally(Pool::Sapling, &"a", &[receipt("a", None)]);
         assert_eq!(t.receiver.received, 1);
         assert_eq!(t.first, None);
+    }
+
+    #[test]
+    fn a_receiver_of_a_closing_pool_carries_the_height() {
+        let sapling = tally(Pool::Sapling, &"s", &[]).closing_at(Some(3_685_000));
+        let address = plain(AddressKind::Unified, "u1x", vec![sapling]);
+        assert_eq!(address.receivers[0].closes_at, Some(3_685_000));
     }
 
     #[test]

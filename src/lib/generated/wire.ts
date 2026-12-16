@@ -2,7 +2,12 @@
 
 export type AddressKind = "unified" | "transparent";
 
-export type AddressReceiver = { pool: Pool, received: number, };
+export type AddressReceiver = { pool: Pool, received: number, 
+/**
+ * The height from which the Pool takes no new value, on a chain that has one:
+ * NU8 for Sapling (ZIP 219).
+ */
+closesAt?: number, };
 
 export type Balance = { orchard?: PoolBalance, sapling?: PoolBalance, transparent?: PoolBalance, ironwood?: PoolBalance, };
 
