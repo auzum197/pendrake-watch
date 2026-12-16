@@ -167,27 +167,25 @@ export function NewAddressDialog({
       >
         <span aria-hidden className="address-surface-texture" />
         <div inert={gated} className="relative flex flex-col gap-6">
-          <div className="address-new-tag -mt-16 -mb-2" data-hidden={gated}>
-            <AddressTag blank={!next}>
-              <output
-                key={next ?? "blank"}
-                aria-label="Address preview"
-                className="address-new-swap"
-              >
-                {next ? (
-                  <span className="font-mono text-base">
-                    <Engraving address={next} />
-                  </span>
-                ) : (
-                  preview && "Not supported for this wallet"
-                )}
-              </output>
-            </AddressTag>
-          </div>
-
           <AlertDialogTitle className="text-center">
             New address
           </AlertDialogTitle>
+
+          <AddressTag blank={!next}>
+            <output
+              key={next ?? "blank"}
+              aria-label="Address preview"
+              className="address-new-swap"
+            >
+              {next ? (
+                <span className="font-mono text-base">
+                  <Engraving address={next} />
+                </span>
+              ) : (
+                preview && "Not supported for this wallet"
+              )}
+            </output>
+          </AddressTag>
 
           <div className="flex flex-col gap-2">
             <Label htmlFor={labelId}>Label</Label>

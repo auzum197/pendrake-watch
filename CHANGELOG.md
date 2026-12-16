@@ -12,7 +12,7 @@ The dialog also shows the shortened address before it is made. `preview_address`
 
 A payment to a post-quantum address is a separate list in ekdromos now. The transaction page shows it as a transparent output with its `tu1` address, as before.
 
-The dialog shows that address engraved on a metal tag at its top edge, which turns a little toward the pointer, and the formats of each kind are in one menu. A full viewing key cannot derive a post-quantum receiver, so Transparent opens a short notice that says so. Its Import button opens the onboarding, and "I understand, use legacy" goes on to a `t1` or TEX address. The accept lasts until the dialog closes.
+The dialog shows that address engraved on a metal tag, which turns a little toward the pointer, and the formats of each kind are in one menu. A full viewing key cannot derive a post-quantum receiver, so Transparent opens a short notice that says so. Its Import button opens the onboarding, and "I understand, use legacy" goes on to a `t1` or TEX address. The accept lasts until the dialog closes.
 
 ---
 

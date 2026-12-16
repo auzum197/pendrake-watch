@@ -390,15 +390,6 @@
   border-radius: inherit;
 }
 
-.address-new-tag {
-  transition: opacity 200ms var(--ease-out-soft);
-}
-
-.address-new-tag[data-hidden="true"] {
-  opacity: 0;
-  transition-duration: 120ms;
-}
-
 .address-new-cover {
   position: absolute;
   inset: 0;
