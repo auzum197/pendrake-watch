@@ -2,7 +2,11 @@
 
 ## 2026-12-16: Revision 2 unified addresses
 
-Pendrake moved to the ekdromos release that makes ZIP 316 Revision 2 the default for unified addresses. The Wallet's shielded addresses now start with `zu1` in place of `u1`, and so do the recipients in a transaction. The receivers are the same, so a payment to the older form of an address still arrives and counts for the same row, and labels are kept. A sender without support for Revision 2 cannot read the new form, so the New address dialog has a choice between Revision 2, the default, and Revision 0, which starts with `u1`. The choice is kept with the address, and addresses made earlier are shown at Revision 2. The choice replaces the locked Orchard and Sapling switches.
+Pendrake moved to the ekdromos release that makes ZIP 316 Revision 2 the default for unified addresses and keeps the revision of each address in the wallet file. A new shielded address starts with `zu1`. An address made earlier keeps the `u1` form that its sender got. The receivers are the same in both forms, so a payment to either one arrives. The unified addresses of recipients in a transaction have the new form.
+
+The wallet file layout is now 43. Layouts 41 and 42 are still read, but an earlier Pendrake cannot open a file that this version has written.
+
+A sender without support for Revision 2 cannot read the new form, so the New address dialog has a choice between Revision 2, the default, and Revision 0. It replaces the locked Orchard and Sapling switches.
 
 The dialog also shows the shortened address before it is made. `preview_address` derives it in the daemon and changes nothing in the Wallet.
 

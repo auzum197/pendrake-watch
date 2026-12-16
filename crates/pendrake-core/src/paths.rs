@@ -25,7 +25,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use pendrake_ipc::{AddressRevision, ImportType, Network, ViewMode};
+use pendrake_ipc::{ImportType, Network, ViewMode};
 use serde::{Deserialize, Serialize};
 
 const WALLET_FILE_NAME: &str = "wallet.dat";
@@ -289,19 +289,12 @@ pub struct AddressMeta {
     /// Show a transparent address in its TEX encoding (ZIP 320).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub tex: bool,
-    /// The encoding a unified address is shown in (ZIP 316).
-    #[serde(default, skip_serializing_if = "is_default")]
-    pub revision: AddressRevision,
 }
 
 impl AddressMeta {
     pub fn is_empty(&self) -> bool {
-        *self == Self::default()
+        self.label.is_none() && !self.tex
     }
-}
-
-fn is_default(revision: &AddressRevision) -> bool {
-    *revision == AddressRevision::default()
 }
 
 fn default_true() -> bool {

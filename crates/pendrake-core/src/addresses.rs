@@ -201,7 +201,6 @@ mod tests {
         let meta = AddressMeta {
             label: Some("Exchange".into()),
             tex: true,
-            ..AddressMeta::default()
         };
         let address = row(
             AddressKind::Transparent,

@@ -36,7 +36,6 @@ use pepper_sync::config::{
     PerformanceLevel, SyncConfig, TransparentAddressDiscovery, UnrecognizedBundlePolicy,
 };
 use pepper_sync::events::{ScanTiming, SequencedSyncEvent, SyncEvent as LibSyncEvent};
-use zcash_keys::address::UnifiedAddress;
 use zcash_keys::keys::UnifiedFullViewingKey;
 use zcash_primitives::transaction::TxId;
 use zcash_protocol::consensus::{BlockHeight, NetworkUpgrade, Parameters};
@@ -1212,10 +1211,12 @@ impl WalletService {
                     WalletUnifiedAddressId::PqTransparent(_) => None,
                 });
             let unified = shielded.map(|(id, ua)| {
+                let receivers = ua.address();
                 let tallies = [
-                    ua.orchard()
+                    receivers
+                        .orchard()
                         .map(|r| tally(Pool::Orchard, &r.to_raw_address_bytes(), &orchard)),
-                    ua.sapling().map(|r| {
+                    receivers.sapling().map(|r| {
                         tally(Pool::Sapling, &r.to_bytes(), &sapling).closing_at(sapling_closes_at)
                     }),
                 ];
@@ -1224,7 +1225,7 @@ impl WalletService {
                 address_row(
                     AddressKind::Unified,
                     id,
-                    encode_unified(&chain, &ua, meta.map(|m| m.revision).unwrap_or_default()),
+                    ua.encode(&chain),
                     meta,
                     tallies.into_iter().flatten().collect(),
                 )
@@ -1331,9 +1332,8 @@ impl WalletService {
         };
 
         let encoded = |revision| {
-            unified
-                .as_ref()
-                .map(|ua| encode_unified(&chain, ua, revision))
+            let ua = unified.as_ref()?;
+            encode_unified_address(&chain, ua, revision_of(revision)).ok()
         };
         Ok(AddressPreview {
             r0: encoded(AddressRevision::R0),
@@ -1358,6 +1358,7 @@ impl WalletService {
                     let (made, _) = client
                         .generate_unified_address(
                             ReceiverSelection::orchard_only(),
+                            revision_of(args.revision),
                             AccountId::ZERO,
                         )
                         .await
@@ -1386,17 +1387,9 @@ impl WalletService {
         };
 
         let label = clean_label(&args.label);
-        let shown = match args.kind {
-            AddressKind::Unified => AddressMeta {
-                label,
-                revision: args.revision,
-                ..AddressMeta::default()
-            },
-            AddressKind::Transparent => AddressMeta {
-                label,
-                tex: args.tex,
-                ..AddressMeta::default()
-            },
+        let shown = AddressMeta {
+            label,
+            tex: args.kind == AddressKind::Transparent && args.tex,
         };
         if !shown.is_empty() {
             let mut meta = w.meta.write().await;
@@ -2801,14 +2794,11 @@ fn parse_ufvk_result(input: &str) -> ParseUfvkResult {
     }
 }
 
-/// Revision 0 holds every Orchard and Sapling receiver. An address it cannot hold
-/// keeps the default form.
-fn encode_unified(chain: &ChainType, ua: &UnifiedAddress, revision: AddressRevision) -> String {
-    let revision = match revision {
+fn revision_of(revision: AddressRevision) -> Revision {
+    match revision {
         AddressRevision::R0 => Revision::R0,
         AddressRevision::R2 => Revision::R2,
-    };
-    encode_unified_address(chain, ua, revision).unwrap_or_else(|_| default_encoding(chain, ua))
+    }
 }
 
 fn chain_of(network: Network) -> ChainType {
@@ -3770,6 +3760,37 @@ mod tests {
 
         wallet.open(Unlock::Plaintext).await.unwrap();
         assert_eq!(opened_ufvk(&wallet).await, sample_ufvk());
+    }
+
+    #[tokio::test]
+    async fn addresses_from_before_revision_2_keep_their_form() {
+        let fixture = include_bytes!("../tests/fixtures/v0.0.4-plaintext.dat");
+        let (service, wallet) =
+            service_with_spy("v004-revision", Arc::new(SpyNotifier::new()), 100).await;
+        std::fs::write(wallet.paths.wallet_dir.join("zingo-wallet.dat"), fixture).unwrap();
+        wallet.open(Unlock::Plaintext).await.unwrap();
+        service.refresh_snapshot(&wallet).await;
+        let shielded = |rows: &[WalletAddress]| {
+            rows.iter()
+                .filter(|a| a.kind == AddressKind::Unified)
+                .map(|a| a.address.clone())
+                .collect::<Vec<_>>()
+        };
+        let before = shielded(&wallet.addresses.read().await);
+        assert!(!before.is_empty());
+        assert!(before.iter().all(|a| a.starts_with("u1")));
+
+        let made = service.new_address(unified("")).await.unwrap();
+        assert!(made.address.starts_with("zu1"));
+        let after = shielded(&wallet.addresses.read().await);
+        assert_eq!(after[..before.len()], before);
+
+        let client = wallet.client.lock().await.take().unwrap();
+        client.flush().await.unwrap();
+        drop(client);
+        wallet.open(Unlock::Plaintext).await.unwrap();
+        service.refresh_snapshot(&wallet).await;
+        assert_eq!(shielded(&wallet.addresses.read().await), after);
     }
 
     #[tokio::test]
