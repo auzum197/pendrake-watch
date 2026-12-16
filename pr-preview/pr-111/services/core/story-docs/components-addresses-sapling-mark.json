@@ -1,0 +1,22 @@
+{
+  "components": {
+    "components-addresses-sapling-mark": {
+      "id": "components-addresses-sapling-mark",
+      "name": "SaplingMark",
+      "path": "./src/components/addresses/sapling-mark.stories.tsx",
+      "import": "import { SaplingMark } from 'pendrake-watch';\nimport { Tooltip } from 'radix-ui';",
+      "stories": {
+        "components-addresses-sapling-mark--closing": {
+          "id": "components-addresses-sapling-mark--closing",
+          "name": "Closing",
+          "snippet": "const Closing = () => <SaplingMark closesAt={3_685_000} chainTip={3_684_998} />;"
+        },
+        "components-addresses-sapling-mark--closed": {
+          "id": "components-addresses-sapling-mark--closed",
+          "name": "Closed",
+          "snippet": "const Closed = () => <SaplingMark closesAt={3_685_000} chainTip={3_684_999} />;"
+        }
+      }
+    }
+  }
+}
