@@ -1,25 +1,33 @@
 import { useId, useState } from "react";
-import { IconPlus } from "@tabler/icons-react";
+import { IconArrowLeft, IconPlus } from "@tabler/icons-react";
 import { Segmented } from "@/components/app/segmented/segmented";
 import {
   AlertDialog,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogFooter,
-  AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog/alert-dialog";
 import { Button } from "@/components/ui/button/button";
+import { DiscreetValue } from "@/components/ui/discreet-value/discreet-value";
 import { Input } from "@/components/ui/input/input";
 import { Label } from "@/components/ui/label/label";
-import { Switch } from "@/components/ui/switch/switch";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select/select";
+import { useMasked } from "@/lib/discreet";
+import { splitAddress } from "@/lib/format";
 import type {
   AddressKind,
   AddressPreview,
   AddressRevision,
   NewAddress,
 } from "@/lib/ipc";
-import { KIND_LABEL, ShortAddress } from "./address-text";
+import { KIND_LABEL } from "./address-text";
 
 export function NewAddressButton({ onClick }: { onClick: () => void }) {
   return (
@@ -35,12 +43,12 @@ export function NewAddressButton({ onClick }: { onClick: () => void }) {
   );
 }
 
+type Format = AddressRevision | "transparent" | "tex";
+
 const KINDS: { value: AddressKind; label: string }[] = [
   { value: "unified", label: KIND_LABEL.unified },
   { value: "transparent", label: KIND_LABEL.transparent },
 ];
-
-type Format = AddressRevision | "pq" | "legacy";
 
 const FORMATS: Record<AddressKind, { value: Format; label: string }[]> = {
   unified: [
@@ -48,16 +56,56 @@ const FORMATS: Record<AddressKind, { value: Format; label: string }[]> = {
     { value: "r0", label: "Revision 0" },
   ],
   transparent: [
-    { value: "pq", label: "Post-quantum" },
-    { value: "legacy", label: "Legacy" },
+    { value: "transparent", label: "Legacy" },
+    { value: "tex", label: "TEX" },
   ],
 };
 
-const NOTES: Record<Exclude<Format, "legacy">, string> = {
-  r2: "Orchard receiver only.",
-  r0: "For a sender that cannot read zu1 addresses.",
-  pq: "A viewing key cannot make post-quantum addresses. Import one from your spending wallet.",
-};
+function CautionSign() {
+  const fill = useId();
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 48 48"
+      className="size-12 drop-shadow-lg"
+      fill="none"
+    >
+      <defs>
+        <linearGradient id={fill} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#ffe14d" />
+          <stop offset="1" stopColor="#ffb300" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M24 9.5 41.5 39h-35z"
+        fill={`url(#${fill})`}
+        stroke={`url(#${fill})`}
+        strokeWidth="7"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M24 18.5v11"
+        stroke="#1c1c1e"
+        strokeWidth="3.8"
+        strokeLinecap="round"
+      />
+      <circle cx="24" cy="36" r="2.3" fill="#1c1c1e" />
+    </svg>
+  );
+}
+
+function Engraving({ address }: { address: string }) {
+  const masked = useMasked();
+  const { prefix, head, tail } = splitAddress(address, 8);
+  if (masked) return <DiscreetValue kind="address">{address}</DiscreetValue>;
+  return (
+    <>
+      <span className="font-bold">{prefix}</span>
+      {head}
+      {tail && `…${tail}`}
+    </>
+  );
+}
 
 export function NewAddressDialog({
   open,
@@ -75,17 +123,19 @@ export function NewAddressDialog({
   onCreate: (spec: NewAddress) => Promise<void>;
 }) {
   const labelId = useId();
-  const texId = useId();
+  const formatId = useId();
   const [label, setLabel] = useState("");
   const [kind, setKind] = useState(initialKind);
-  const [picked, setPicked] = useState<Format>(FORMATS[initialKind][0].value);
-  const [tex, setTex] = useState(false);
+  const [format, setFormat] = useState(FORMATS[initialKind][0].value);
+  const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [wasOpen, setWasOpen] = useState(open);
+  const gated = kind === "transparent" && !accepted;
+  const next = preview?.[format];
 
-  function pickKind(next: AddressKind) {
-    setKind(next);
-    setPicked(FORMATS[next][0].value);
+  function pickKind(picked: AddressKind) {
+    setKind(picked);
+    setFormat(FORMATS[picked][0].value);
   }
 
   if (open !== wasOpen) {
@@ -93,20 +143,7 @@ export function NewAddressDialog({
     if (open) {
       pickKind(initialKind);
       setLabel("");
-      setTex(false);
-    }
-  }
-
-  const next = nextAddress();
-
-  function nextAddress(): string | undefined {
-    switch (picked) {
-      case "pq":
-        return undefined;
-      case "legacy":
-        return tex ? preview?.tex : preview?.transparent;
-      default:
-        return preview?.[picked];
+      setAccepted(false);
     }
   }
 
@@ -114,8 +151,8 @@ export function NewAddressDialog({
     setBusy(true);
     await onCreate({
       kind,
-      tex,
-      revision: picked === "r0" ? "r0" : "r2",
+      tex: format === "tex",
+      revision: format === "r0" ? "r0" : "r2",
       label,
     }).finally(() => setBusy(false));
   }
@@ -124,14 +161,33 @@ export function NewAddressDialog({
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent
         size="sm"
-        className="address-new-dialog"
+        className="address-new-dialog max-w-88!"
         onOverlayClick={() => onOpenChange(false)}
       >
-        <AlertDialogHeader>
-          <AlertDialogTitle>New address</AlertDialogTitle>
-        </AlertDialogHeader>
+        <span aria-hidden className="address-surface-texture" />
+        <div inert={gated} className="relative flex flex-col gap-6">
+          <AlertDialogTitle className="text-center">
+            New address
+          </AlertDialogTitle>
 
-        <div className="flex flex-col gap-6">
+          <div className="address-plate" data-blank={!next}>
+            <span aria-hidden className="address-plate-hole" />
+            <output
+              key={next ?? "blank"}
+              aria-label="Address preview"
+              className="address-new-swap flex-1 text-center"
+            >
+              {next ? (
+                <span className="font-mono text-base">
+                  <Engraving address={next} />
+                </span>
+              ) : (
+                preview && "Not supported for this wallet"
+              )}
+            </output>
+            <span aria-hidden className="address-plate-hole" />
+          </div>
+
           <div className="flex flex-col gap-2">
             <Label htmlFor={labelId}>Label</Label>
             <Input
@@ -143,66 +199,84 @@ export function NewAddressDialog({
             />
           </div>
 
-          <div className="flex flex-col gap-3">
-            <Segmented
-              tone="neutral"
-              value={kind}
-              onChange={pickKind}
-              options={KINDS}
-            />
-            <Segmented
-              key={kind}
-              tone="neutral"
-              value={picked}
-              onChange={setPicked}
-              options={FORMATS[kind]}
-            />
-            <div className="flex h-8 items-center justify-center text-center text-xs text-muted-foreground">
-              {picked === "legacy" ? (
-                <div className="address-new-swap flex w-full items-center justify-between">
-                  <Label htmlFor={texId}>TEX</Label>
-                  <Switch id={texId} checked={tex} onCheckedChange={setTex} />
-                </div>
-              ) : (
-                <p key={picked} className="address-new-swap text-balance">
-                  {NOTES[picked]}
-                </p>
-              )}
-            </div>
-          </div>
+          <Segmented
+            tone="neutral"
+            value={kind}
+            onChange={pickKind}
+            options={KINDS}
+          />
 
-          <div className="flex h-9 items-center justify-center">
-            {next ? (
-              <output
-                key={next}
-                aria-label="Address preview"
-                className="address-new-swap text-base"
+          <div className="flex h-9 items-center justify-between">
+            <Label htmlFor={formatId}>Format</Label>
+            <Select
+              value={format}
+              onValueChange={(picked: Format) => setFormat(picked)}
+            >
+              <SelectTrigger
+                id={formatId}
+                className="border-0 bg-transparent! pr-0 shadow-none"
               >
-                <ShortAddress address={next} />
-              </output>
-            ) : (
-              (picked === "pq" || preview) && (
-                <p className="address-new-swap text-sm font-medium">
-                  Not supported for this wallet
-                </p>
-              )
-            )}
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent position="popper" align="end" className="z-80">
+                {FORMATS[kind].map((f) => (
+                  <SelectItem key={f.value} value={f.value}>
+                    {f.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
-        </div>
 
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          {picked === "pq" ? (
-            <Button onClick={onImport}>Import</Button>
-          ) : (
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
             <Button
+              className="address-key"
               disabled={busy || (preview !== null && !next)}
               onClick={() => void create()}
             >
               Create
             </Button>
-          )}
-        </AlertDialogFooter>
+          </AlertDialogFooter>
+        </div>
+
+        {kind === "transparent" && (
+          <section
+            inert={!gated}
+            aria-labelledby={`${labelId}-notice`}
+            className="address-new-cover"
+          >
+            <span aria-hidden className="address-surface-texture" />
+            <button
+              type="button"
+              aria-label="Back to shielded"
+              onClick={() => pickKind("unified")}
+              className="relative -m-2 flex size-8 items-center justify-center rounded-full opacity-60 transition duration-150 ease-out hover:bg-white/5 hover:opacity-100 active:scale-95"
+            >
+              <IconArrowLeft className="size-4" />
+            </button>
+            <div className="relative flex flex-1 flex-col items-center justify-center text-center">
+              <CautionSign />
+              <h3
+                id={`${labelId}-notice`}
+                className="mt-5 font-heading text-base font-semibold"
+              >
+                No post-quantum addresses here
+              </h3>
+              <p className="mt-2 text-sm leading-relaxed text-balance text-muted-foreground">
+                This wallet can't make them. Import one instead.
+              </p>
+            </div>
+            <div className="relative flex flex-col gap-2">
+              <Button className="address-key" onClick={onImport}>
+                Import
+              </Button>
+              <Button variant="ghost" onClick={() => setAccepted(true)}>
+                I understand, use legacy
+              </Button>
+            </div>
+          </section>
+        )}
       </AlertDialogContent>
     </AlertDialog>
   );
