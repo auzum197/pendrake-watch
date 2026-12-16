@@ -1,5 +1,11 @@
 # Pendrake Watch — Update log
 
+## 2026-12-16: timeline in the Notes view
+
+A Timeline button in the Notes view swaps the table for the Wallet's lifespan. A click or a drag on the chart picks a point in time, and the list above it shows the notes the Wallet held then, with the balance and the note count. The list sorts by amount, creation, lifetime or spend, and groups by Pool or kind. Pointing at a note draws its life on the chart, and a click keeps it there. The chart draws the balance, the note count or both. The block shown for a point is an estimate between the blocks of the notes.
+
+---
+
 ## 2026-12-16: sync errors on discarded nullifiers and stale commitments
 
 A Wallet could stop with `action commitment: expected 32 bytes, found 0`. ekdromos discards the nullifiers of some scanned ranges and asks the Indexer for them again later. That answer carries the nullifier of each action and nothing else, and ekdromos read it as a full compact block. The new ekdromos release reads nullifiers on their own, so the sync goes on.

@@ -240,3 +240,7 @@
 .pool-dot--transparent {
   background: var(--pool-transparent);
 }
+
+.timeline-columns {
+  grid-template-columns: 0.25rem 9rem 6rem 6rem 7rem 6rem 1fr;
+}
