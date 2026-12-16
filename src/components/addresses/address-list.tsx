@@ -42,6 +42,10 @@ export function AddressList({
             key={entry.id}
             data-on={selected === entry.id}
             data-masked={masked}
+            data-caution={
+              !unified ||
+              (!masked && entry.receivers.some((r) => r.closesAt !== undefined))
+            }
             className={`address-row ${cols} h-12 border-b border-border`}
           >
             <button

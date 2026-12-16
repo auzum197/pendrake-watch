@@ -10,7 +10,7 @@ A payment to a post-quantum address is a separate list in ekdromos now. The tran
 
 ## 2026-12-16: caution sign on transparent addresses
 
-Every transparent address now carries the caution sign in the Addresses list, with a tooltip that says it is a legacy address and not post-quantum secure. The line in the address panel uses the same sign.
+Every transparent address now carries the caution sign in the Addresses list, with a tooltip that says it is a legacy address and not post-quantum secure. The line in the address panel uses the same sign. A row with a caution sign, Sapling ones included, is dimmed until the pointer is on it or it is open.
 
 ---
 

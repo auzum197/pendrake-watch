@@ -130,6 +130,23 @@
   }
 }
 
+.address-row[data-caution="true"] > * > :not(.caution-mark) {
+  opacity: 0.65;
+  transition:
+    transform 150ms ease-out,
+    opacity 120ms ease;
+}
+
+.address-row[data-caution="true"][data-on="true"] > * > * {
+  opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .address-row[data-caution="true"]:hover > * > * {
+    opacity: 1;
+  }
+}
+
 .address-row[data-on="true"] {
   background-color: rgb(255 255 255 / 0.07);
 }
