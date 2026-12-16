@@ -1,8 +1,12 @@
 # Pendrake Watch — Update log
 
-## 2026-12-16: sync error on discarded nullifiers
+## 2026-12-16: sync errors on discarded nullifiers and stale commitments
 
 A Wallet could stop with `action commitment: expected 32 bytes, found 0`. ekdromos discards the nullifiers of some scanned ranges and asks the Indexer for them again later. That answer carries the nullifier of each action and nothing else, and ekdromos read it as a full compact block. The new ekdromos release reads nullifiers on their own, so the sync goes on.
+
+A Wallet could also stop with `Inserted root conflicts with existing root` on every retry. When the tip block was replaced at the start of a sync, the note commitments of the old block stayed in the wallet file. A sync now starts by removing the commitments above the last scanned block, which repairs a damaged file with no rescan.
+
+The wallet file also kept every Ironwood nullifier of the chain since the Birthday. They are now removed after the scan, so the file gets smaller.
 
 ---
 
