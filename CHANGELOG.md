@@ -2,7 +2,9 @@
 
 ## 2026-12-16: Revision 2 unified addresses
 
-Pendrake moved to the ekdromos release that makes ZIP 316 Revision 2 the default for unified addresses. The Wallet's shielded addresses now start with `zu1` in place of `u1`, and so do the recipients in a transaction. The receivers are the same, so a payment to the older form of an address still arrives and counts for the same row, and labels are kept. A sender without support for Revision 2 cannot read the new form, and Pendrake does not show the older one.
+Pendrake moved to the ekdromos release that makes ZIP 316 Revision 2 the default for unified addresses. The Wallet's shielded addresses now start with `zu1` in place of `u1`, and so do the recipients in a transaction. The receivers are the same, so a payment to the older form of an address still arrives and counts for the same row, and labels are kept. A sender without support for Revision 2 cannot read the new form, so the New address dialog has a choice between Revision 2, the default, and Revision 0, which starts with `u1`. The choice is kept with the address, and addresses made earlier are shown at Revision 2. The choice replaces the locked Orchard and Sapling switches.
+
+The dialog also shows the shortened address before it is made. `preview_address` derives it in the daemon and changes nothing in the Wallet.
 
 A payment to a post-quantum address is a separate list in ekdromos now. The transaction page shows it as a transparent output with its `tu1` address, as before. Pendrake does not watch post-quantum receivers yet.
 

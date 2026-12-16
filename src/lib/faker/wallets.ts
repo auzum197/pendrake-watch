@@ -585,6 +585,11 @@ export function madeAddress(
   };
 }
 
+export function revision0Address(address: string): string {
+  const [hrp] = address.split("1");
+  return `${hrp.slice(1)}1${rng(hashSeed(address)).chars(BECH32, 139)}`;
+}
+
 export function texAddress(address: string, network: Network): string {
   const hrp = network === "mainnet" ? "tex1" : "textest1";
   return hrp + rng(hashSeed(address)).chars(BECH32, 38);

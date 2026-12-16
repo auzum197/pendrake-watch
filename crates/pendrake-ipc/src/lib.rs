@@ -51,6 +51,7 @@ pub enum Call {
     GetTransaction(GetTransactionArgs),
     GetNotes,
     GetAddresses,
+    PreviewAddress,
     NewAddress(NewAddressArgs),
     SetAddressLabel(SetAddressLabelArgs),
     ParseUfvk(ParseUfvkArgs),
@@ -104,6 +105,7 @@ impl Call {
             | Call::GetTransaction(_)
             | Call::GetNotes
             | Call::GetAddresses
+            | Call::PreviewAddress
             | Call::ExportUfvk(_)
             | Call::GetSpotPrice
             | Call::GetPriceHistory
@@ -136,6 +138,7 @@ impl Call {
             | Call::GetTransaction(_)
             | Call::GetNotes
             | Call::GetAddresses
+            | Call::PreviewAddress
             | Call::NewAddress(_)
             | Call::SetAddressLabel(_)
             | Call::SetIndexer(_)
@@ -316,12 +319,15 @@ pub struct SetWalletLabelArgs {
 /// What to make on the Selected Wallet. A unified address carries the Orchard
 /// receiver only, since the Sapling pool closes to deposits at NU8 (ZIP 219).
 /// `tex` is the encoding a transparent address is shown in, ignored for a
-/// unified one.
+/// unified one, and `revision` is the encoding of a unified one, ignored for a
+/// transparent one.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NewAddressArgs {
     pub kind: AddressKind,
     pub tex: bool,
+    #[serde(default)]
+    pub revision: AddressRevision,
     pub label: String,
 }
 
@@ -376,6 +382,39 @@ pub struct WalletAddress {
 pub enum AddressKind {
     Unified,
     Transparent,
+}
+
+/// The ZIP 316 encoding of a unified address: `zu1` at Revision 2, `u1` at
+/// Revision 0 for a sender that cannot read the newer one. The receivers are the same.
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
+#[cfg_attr(feature = "bindings", ts(export, export_to = "wire.ts"))]
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum AddressRevision {
+    R0,
+    #[default]
+    R2,
+}
+
+/// The address that [`Call::NewAddress`] would return next, in each encoding. A
+/// field is absent when the Wallet's key has no such receiver.
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
+#[cfg_attr(feature = "bindings", ts(export, export_to = "wire.ts"))]
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AddressPreview {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "bindings", ts(optional))]
+    pub r0: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "bindings", ts(optional))]
+    pub r2: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "bindings", ts(optional))]
+    pub transparent: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "bindings", ts(optional))]
+    pub tex: Option<String>,
 }
 
 #[cfg_attr(feature = "bindings", derive(ts_rs::TS))]

@@ -13,8 +13,13 @@ import { Button } from "@/components/ui/button/button";
 import { Input } from "@/components/ui/input/input";
 import { Label } from "@/components/ui/label/label";
 import { Switch } from "@/components/ui/switch/switch";
-import type { AddressKind, NewAddress } from "@/lib/ipc";
-import { KIND_LABEL } from "./address-text";
+import type {
+  AddressKind,
+  AddressPreview,
+  AddressRevision,
+  NewAddress,
+} from "@/lib/ipc";
+import { KIND_LABEL, ShortAddress } from "./address-text";
 
 export function NewAddressButton({ onClick }: { onClick: () => void }) {
   return (
@@ -33,6 +38,11 @@ export function NewAddressButton({ onClick }: { onClick: () => void }) {
 const KINDS: { value: AddressKind; label: string }[] = [
   { value: "unified", label: KIND_LABEL.unified },
   { value: "transparent", label: KIND_LABEL.transparent },
+];
+
+const REVISIONS: { value: AddressRevision; label: string }[] = [
+  { value: "r2", label: "Rev 2" },
+  { value: "r0", label: "Rev 0" },
 ];
 
 function CautionSign() {
@@ -71,21 +81,22 @@ function CautionSign() {
 export function NewAddressDialog({
   open,
   initialKind,
+  preview,
   onOpenChange,
   onCreate,
 }: {
   open: boolean;
   initialKind: AddressKind;
+  preview: AddressPreview | null;
   onOpenChange: (open: boolean) => void;
   onCreate: (spec: NewAddress) => Promise<void>;
 }) {
   const labelId = useId();
   const texId = useId();
-  const orchardId = useId();
-  const saplingId = useId();
   const [label, setLabel] = useState("");
   const [kind, setKind] = useState(initialKind);
   const [tex, setTex] = useState(false);
+  const [revision, setRevision] = useState<AddressRevision>("r2");
   const [busy, setBusy] = useState(false);
   const [accepted, setAccepted] = useState(false);
   const gated = kind === "transparent" && !accepted;
@@ -96,9 +107,14 @@ export function NewAddressDialog({
     if (open) {
       setKind(initialKind);
       setLabel("");
+      setTex(false);
+      setRevision("r2");
       setAccepted(false);
     }
   }
+
+  const encoding = kind === "unified" ? revision : tex ? "tex" : "transparent";
+  const next = preview?.[encoding];
 
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
@@ -130,33 +146,39 @@ export function NewAddressDialog({
             options={KINDS}
           />
 
-          <div className="flex h-16 flex-col gap-4">
+          <div className="flex h-11 items-center justify-between">
             {kind === "unified" ? (
               <>
-                <div className="flex h-6 items-center justify-between">
-                  <Label
-                    htmlFor={orchardId}
-                    className="text-pool-orchard opacity-50"
-                  >
-                    Orchard
-                  </Label>
-                  <Switch id={orchardId} checked disabled />
-                </div>
-                <div className="flex h-6 items-center justify-between">
-                  <Label
-                    htmlFor={saplingId}
-                    className="text-pool-sapling opacity-50"
-                  >
-                    Sapling
-                  </Label>
-                  <Switch id={saplingId} checked={false} disabled />
+                <span className="text-sm font-medium">Revision</span>
+                <div className="w-44">
+                  <Segmented
+                    tone="neutral"
+                    value={revision}
+                    onChange={setRevision}
+                    options={REVISIONS}
+                  />
                 </div>
               </>
             ) : (
-              <div className="flex h-6 items-center justify-between">
+              <>
                 <Label htmlFor={texId}>TEX</Label>
                 <Switch id={texId} checked={tex} onCheckedChange={setTex} />
-              </div>
+              </>
+            )}
+          </div>
+
+          <div
+            aria-label="Address preview"
+            className="address-new-field flex h-11 items-center justify-center rounded-lg text-sm"
+          >
+            {next ? (
+              <ShortAddress address={next} />
+            ) : (
+              preview && (
+                <span className="text-muted-foreground">
+                  Not available for this wallet
+                </span>
+              )
             )}
           </div>
         </div>
@@ -164,10 +186,12 @@ export function NewAddressDialog({
         <AlertDialogFooter inert={gated}>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
           <Button
-            disabled={busy}
+            disabled={busy || (preview !== null && !next)}
             onClick={() => {
               setBusy(true);
-              void onCreate({ kind, tex, label }).finally(() => setBusy(false));
+              void onCreate({ kind, tex, revision, label }).finally(() =>
+                setBusy(false),
+              );
             }}
           >
             Create
