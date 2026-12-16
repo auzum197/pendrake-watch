@@ -27,7 +27,7 @@ import type {
   AddressRevision,
   NewAddress,
 } from "@/lib/ipc";
-import { AddressTag } from "./address-tag";
+import { AddressPlate } from "./address-plate";
 import { KIND_LABEL } from "./address-text";
 
 export function NewAddressButton({ onClick }: { onClick: () => void }) {
@@ -171,7 +171,7 @@ export function NewAddressDialog({
             New address
           </AlertDialogTitle>
 
-          <AddressTag blank={!next}>
+          <AddressPlate blank={!next}>
             <output
               key={next ?? "blank"}
               aria-label="Address preview"
@@ -185,7 +185,7 @@ export function NewAddressDialog({
                 preview && "Not supported for this wallet"
               )}
             </output>
-          </AddressTag>
+          </AddressPlate>
 
           <div className="flex flex-col gap-2">
             <Label htmlFor={labelId}>Label</Label>

@@ -1,34 +1,34 @@
-.address-tag-stage {
+.address-plate-stage {
   position: relative;
-  height: 5.5rem;
+  height: 4.5rem;
   perspective: 620px;
 }
 
-.address-tag {
+.address-plate {
   position: relative;
   height: 100%;
   transform-style: preserve-3d;
 }
 
-.address-tag > svg {
+.address-plate > svg {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
 }
 
-.address-tag-shadow {
+.address-plate-shadow {
   position: absolute;
   inset: 0.75rem 0.5rem -0.75rem;
-  border-radius: 1.25rem;
+  border-radius: 0.75rem;
   background: rgb(0 0 0 / 0.75);
   filter: blur(14px);
   transform: translateZ(-34px);
 }
 
-.address-tag-face {
+.address-plate-face {
   position: absolute;
-  inset: 0 0.75rem 0 2.75rem;
+  inset: 0 2rem;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -37,7 +37,7 @@
   text-shadow: 0 1px 0 rgb(255 255 255 / 0.7);
 }
 
-.address-tag[data-blank="true"] .address-tag-face {
+.address-plate[data-blank="true"] .address-plate-face {
   font-size: 0.875rem;
   font-weight: 500;
   color: #5d5d66;

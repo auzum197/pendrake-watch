@@ -1,6 +1,6 @@
 import { type PointerEvent, type ReactNode, useId, useRef } from "react";
 import { animationsEnabled } from "@/lib/motion";
-import "./address-tag.css";
+import "./address-plate.css";
 
 const MAX_TILT = 9;
 const STIFFNESS = 190;
@@ -9,19 +9,20 @@ const REST = { x: 0, y: 0 };
 const DEPTH = [1, 2, 3, 4, 5, 6];
 
 const OUTLINE =
-  "M31 4H288a12 12 0 0 1 12 12V72a12 12 0 0 1-12 12H31a10 10 0 0 1-7.4-3.3L6.2 51a10.4 10.4 0 0 1 0-14L23.6 7.3A10 10 0 0 1 31 4Z";
-const HOLE = "M34 44a7 7 0 1 0-14 0a7 7 0 1 0 14 0Z";
+  "M12 0H292a12 12 0 0 1 12 12V60a12 12 0 0 1-12 12H12a12 12 0 0 1-12-12V12a12 12 0 0 1 12-12Z";
+const HOLES =
+  "M22 36a5 5 0 1 0-10 0a5 5 0 1 0 10 0ZM292 36a5 5 0 1 0-10 0a5 5 0 1 0 10 0Z";
 
 // Follows the pointer on a critically damped spring. Position and velocity carry over
 // when the target moves, so a quick change of direction bends the motion.
 function useTilt() {
-  const tag = useRef<HTMLDivElement>(null);
+  const plate = useRef<HTMLDivElement>(null);
   const glow = useRef<SVGRadialGradientElement>(null);
   const spring = useRef({ at: REST, velocity: REST, target: REST, frame: 0 });
 
   function draw() {
     const { at } = spring.current;
-    const el = tag.current;
+    const el = plate.current;
     if (!el) return;
     el.style.transform = `rotateX(${(-at.y * MAX_TILT).toFixed(2)}deg) rotateY(${(at.x * MAX_TILT).toFixed(2)}deg)`;
     glow.current?.setAttribute("cx", `${50 + at.x * 42}%`);
@@ -50,13 +51,13 @@ function useTilt() {
         Math.hypot(s.velocity.x, s.velocity.y) < 0.002;
       if (still) s.at = s.target;
       draw();
-      s.frame = still || !tag.current ? 0 : requestAnimationFrame(step);
+      s.frame = still || !plate.current ? 0 : requestAnimationFrame(step);
     };
     s.frame = requestAnimationFrame(step);
   }
 
   return {
-    tag,
+    plate,
     glow,
     onPointerMove(e: PointerEvent<HTMLDivElement>) {
       if (e.pointerType !== "mouse" || !animationsEnabled()) return;
@@ -74,7 +75,7 @@ function useTilt() {
   };
 }
 
-export function AddressTag({
+export function AddressPlate({
   blank,
   children,
 }: {
@@ -82,27 +83,27 @@ export function AddressTag({
   children: ReactNode;
 }) {
   const id = useId();
-  const { tag, glow, ...pointer } = useTilt();
+  const { plate, glow, ...pointer } = useTilt();
 
   return (
-    <div className="address-tag-stage" {...pointer}>
-      <div ref={tag} className="address-tag" data-blank={blank}>
-        <span aria-hidden className="address-tag-shadow" />
+    <div className="address-plate-stage" {...pointer}>
+      <div ref={plate} className="address-plate" data-blank={blank}>
+        <span aria-hidden className="address-plate-shadow" />
         {DEPTH.map((z) => (
           <svg
             key={z}
             aria-hidden
-            viewBox="0 0 304 88"
+            viewBox="0 0 304 72"
             style={{ transform: `translateZ(${-z}px)` }}
           >
             <path
-              d={`${OUTLINE}${HOLE}`}
+              d={`${OUTLINE}${HOLES}`}
               fillRule="evenodd"
               fill={z === DEPTH.length ? "#55565e" : "#7f8089"}
             />
           </svg>
         ))}
-        <svg aria-hidden viewBox="0 0 304 88">
+        <svg aria-hidden viewBox="0 0 304 72">
           <defs>
             <linearGradient id={`${id}-metal`} x1="0" y1="0" x2="0.9" y2="1">
               <stop offset="0" stopColor="#f4f4f7" />
@@ -116,10 +117,10 @@ export function AddressTag({
             <pattern
               id={`${id}-brush`}
               width="3"
-              height="88"
+              height="72"
               patternUnits="userSpaceOnUse"
             >
-              <path d="M0.5 0V88" stroke="#fff" strokeOpacity="0.14" />
+              <path d="M0.5 0V72" stroke="#fff" strokeOpacity="0.14" />
             </pattern>
             <radialGradient ref={glow} id={`${id}-glow`} cx="50%" cy="30%">
               <stop offset="0" stopColor="#fff" stopOpacity="0.75" />
@@ -129,7 +130,7 @@ export function AddressTag({
           {["metal", "brush", "glow"].map((paint) => (
             <path
               key={paint}
-              d={`${OUTLINE}${HOLE}`}
+              d={`${OUTLINE}${HOLES}`}
               fillRule="evenodd"
               fill={`url(#${id}-${paint})`}
             />
@@ -140,24 +141,15 @@ export function AddressTag({
             stroke={`url(#${id}-bevel)`}
             strokeWidth="1.5"
           />
-          <circle
-            cx="27"
-            cy="44"
-            r="9"
-            fill="none"
-            stroke="#8d8e97"
-            strokeWidth="3"
-          />
-          <circle
-            cx="27"
-            cy="44"
-            r="10.5"
+          <path
+            d={HOLES}
             fill="none"
             stroke="#fff"
-            strokeOpacity="0.8"
+            strokeOpacity="0.7"
+            transform="translate(0 0.75)"
           />
         </svg>
-        <div className="address-tag-face">{children}</div>
+        <div className="address-plate-face">{children}</div>
       </div>
     </div>
   );
