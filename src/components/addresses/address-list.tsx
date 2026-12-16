@@ -43,7 +43,7 @@ export function AddressList({
             data-on={selected === entry.id}
             data-masked={masked}
             data-caution={
-              (!unified && !entry.postQuantum) ||
+              !unified ||
               (!masked && entry.receivers.some((r) => r.closesAt !== undefined))
             }
             className={`address-row ${cols} h-12 border-b border-border`}
@@ -66,7 +66,7 @@ export function AddressList({
                 address={entry.address}
                 label={entry.label ?? undefined}
               />
-              {!unified && !entry.postQuantum && (
+              {!unified && (
                 <CautionMark
                   message={LEGACY_MESSAGE}
                   onClick={() => onSelect(entry)}

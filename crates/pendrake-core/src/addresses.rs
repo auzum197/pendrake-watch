@@ -53,11 +53,6 @@ pub(crate) fn address_id(kind: AddressKind, index: u32) -> String {
     }
 }
 
-/// The id of a post-quantum address, from its key index.
-pub(crate) fn pq_address_id(key_index: u32) -> String {
-    format!("q{key_index}")
-}
-
 pub(crate) fn row(
     kind: AddressKind,
     id: String,
@@ -74,7 +69,6 @@ pub(crate) fn row(
         kind,
         label: meta.and_then(|m| m.label.clone()),
         tex: tex.is_some(),
-        post_quantum: false,
         address: tex.unwrap_or(address),
         first_received: tallies.iter().filter_map(|t| t.first).min(),
         txids,

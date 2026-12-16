@@ -20,15 +20,14 @@ use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, Result};
 use pendrake_ipc::{
-    AddressFormat, AddressKind, AddressPreview, AddressRevision, Balance, BatchPhase,
-    BatchProgress, BatchSummary, BatchTiming, Call, CommitBreakdown, ExportUfvkArgs,
-    GetTransactionArgs, ImportPqKeyArgs, ImportType, ImportUfvkArgs, Network, NewAddressArgs, Note,
-    NoteDirection, NoteStatus, ParseUfvkArgs, ParseUfvkResult, Pool, PoolBalance, PricePoint,
-    PriceSpot, RemoveArgs, RescanArgs, RestartSyncArgs, SelectWalletArgs, SetAddressLabelArgs,
-    SetDiscreetArgs, SetFiatEnabledArgs, SetIndexerArgs, SetNotificationsArgs, SetWalletLabelArgs,
-    SyncEvent, SyncFault, SyncPhase, SyncState, SyncStatus, Tx, TxKind, TxStatus, UfvkNetwork,
-    UnlockArgs, VerifyPassphraseArgs, ViewMode, WalletAddress, WalletNote, WalletState,
-    WalletSummary,
+    AddressKind, AddressPreview, AddressRevision, Balance, BatchPhase, BatchProgress, BatchSummary,
+    BatchTiming, Call, CommitBreakdown, ExportUfvkArgs, GetTransactionArgs, ImportType,
+    ImportUfvkArgs, Network, NewAddressArgs, Note, NoteDirection, NoteStatus, ParseUfvkArgs,
+    ParseUfvkResult, Pool, PoolBalance, PricePoint, PriceSpot, RemoveArgs, RescanArgs,
+    RestartSyncArgs, SelectWalletArgs, SetAddressLabelArgs, SetDiscreetArgs, SetFiatEnabledArgs,
+    SetIndexerArgs, SetNotificationsArgs, SetWalletLabelArgs, SyncEvent, SyncFault, SyncPhase,
+    SyncState, SyncStatus, Tx, TxKind, TxStatus, UfvkNetwork, UnlockArgs, VerifyPassphraseArgs,
+    ViewMode, WalletAddress, WalletNote, WalletState, WalletSummary,
 };
 use tokio::sync::broadcast::{self, error::RecvError};
 use tokio::sync::{Mutex, Notify, RwLock};
@@ -66,9 +65,7 @@ use pepper_sync::wallet::{
 use zeroize::Zeroizing;
 use zip32::AccountId;
 
-use crate::addresses::{
-    address_id, pq_address_id, row as address_row, tally, tex_encoding, Receipt,
-};
+use crate::addresses::{address_id, row as address_row, tally, tex_encoding, Receipt};
 use crate::birthday::resolve_birthday;
 use crate::notify::Notifier;
 use crate::notify_policy::{Disposition, NotificationPolicy};
@@ -898,7 +895,6 @@ impl WalletService {
                 Ok(to_value(notes)?)
             }
             Call::PreviewAddress => Ok(to_value(self.preview_address().await?)?),
-            Call::ImportPqKey(args) => Ok(to_value(self.import_pq_key(args).await?)?),
             Call::NewAddress(args) => Ok(to_value(self.new_address(args).await?)?),
             Call::SetAddressLabel(SetAddressLabelArgs { id, label }) => {
                 Ok(to_value(self.set_address_label(&id, &label).await?)?)
@@ -1131,17 +1127,6 @@ impl WalletService {
                 matches!(c.scope, TransparentScope::Internal),
             );
         }
-        for c in wallet.pq_coin_summaries(true) {
-            push(
-                Pool::Transparent,
-                c.value,
-                true,
-                u32::from(c.block_height),
-                c.spend_status,
-                &c.txid,
-                false,
-            );
-        }
         drop(wallet);
 
         *w.notes.write().await = notes.clone();
@@ -1165,9 +1150,9 @@ impl WalletService {
                 .collect();
         }
         let mut confirmed_total = None;
-        if let Some(balance) = read_balance(client).await {
-            confirmed_total = Some(total_confirmed_zats(&balance));
-            *w.balance.write().await = Some(balance);
+        if let Ok(bal) = client.account_balance(AccountId::ZERO).await {
+            confirmed_total = Some(total_confirmed_zats(&bal));
+            *w.balance.write().await = Some(map_balance(&bal));
         }
 
         let chain = client.chain_type();
@@ -1219,36 +1204,6 @@ impl WalletService {
                     time: time(c.output_id().txid()),
                 })
                 .collect();
-            let pq_coins: Vec<_> = wallet
-                .pq_coin_summaries(true)
-                .into_iter()
-                .map(|c| Receipt {
-                    recipient: c.key_id,
-                    txid: c.txid.to_string(),
-                    time: time(c.txid),
-                })
-                .collect();
-            let post_quantum = wallet
-                .unified_addresses()
-                .into_iter()
-                .filter_map(|(id, ua)| match id {
-                    WalletUnifiedAddressId::PqTransparent(id) => Some((id, ua)),
-                    WalletUnifiedAddressId::Shielded(_) => None,
-                })
-                .map(|(key, ua)| {
-                    let id = pq_address_id(key.key_index);
-                    let meta = named.get(&id);
-                    WalletAddress {
-                        post_quantum: true,
-                        ..address_row(
-                            AddressKind::Transparent,
-                            id,
-                            default_encoding(&chain, &ua),
-                            meta,
-                            vec![tally(Pool::Transparent, &key, &pq_coins)],
-                        )
-                    }
-                });
             let shielded = wallet
                 .unified_addresses()
                 .into_iter()
@@ -1289,7 +1244,7 @@ impl WalletService {
                         vec![tally(Pool::Transparent, address, &coins)],
                     )
                 });
-            unified.chain(post_quantum).chain(transparent).collect()
+            unified.chain(transparent).collect()
         };
         *w.addresses.write().await = addrs;
         drop(guard);
@@ -1375,20 +1330,6 @@ impl WalletService {
             None => None,
         };
 
-        let needs_pq_key = wallet.pq_receivers(AccountId::ZERO).is_empty();
-        let pq = wallet
-            .unified_addresses()
-            .into_iter()
-            .find(|(id, _)| matches!(id, WalletUnifiedAddressId::PqTransparent(_)))
-            .map(|(_, ua)| default_encoding(&chain, &ua));
-        let pq_from = match pq {
-            Some(_) => None,
-            None => chain
-                .activation_height(NetworkUpgrade::Nu8)
-                .map(u32::from)
-                .filter(|_| !needs_pq_key),
-        };
-
         let encoded = |revision| {
             unified
                 .as_ref()
@@ -1398,29 +1339,8 @@ impl WalletService {
             r0: encoded(AddressRevision::R0),
             r2: encoded(AddressRevision::R2),
             tex: transparent.as_deref().and_then(tex_encoding),
-            legacy: transparent,
-            pq,
-            needs_pq_key,
-            pq_from,
+            transparent,
         })
-    }
-
-    /// Watch the post-quantum receiver in a viewing key, and scan for its payments
-    /// from a fresh round. Returns the preview, which now has the address.
-    async fn import_pq_key(&self, args: ImportPqKeyArgs) -> Result<AddressPreview> {
-        let w = self.selected_or_err().await?;
-        {
-            let mut guard = w.client.lock().await;
-            let client = guard
-                .as_mut()
-                .ok_or_else(|| anyhow!("this Wallet is not open"))?;
-            client
-                .import_pq_viewing_key(AccountId::ZERO, args.viewing_key.trim())
-                .await?;
-        }
-        self.refresh_snapshot(&w).await;
-        self.restart_sync(Some(&w.id)).await?;
-        self.preview_address().await
     }
 
     /// Make an address on the Selected Wallet and return its row. A transparent
@@ -1433,8 +1353,8 @@ impl WalletService {
             let client = guard
                 .as_mut()
                 .ok_or_else(|| anyhow!("this Wallet is not open"))?;
-            match args.format {
-                AddressFormat::R2 | AddressFormat::R0 => {
+            match args.kind {
+                AddressKind::Unified => {
                     let (made, _) = client
                         .generate_unified_address(
                             ReceiverSelection::orchard_only(),
@@ -1444,11 +1364,7 @@ impl WalletService {
                         .map_err(|e| anyhow!("couldn't make the address: {e}"))?;
                     address_id(AddressKind::Unified, made.address_index)
                 }
-                AddressFormat::Pq => {
-                    let made = client.pq_receive_address(AccountId::ZERO).await?;
-                    pq_address_id(made.key_id.key_index)
-                }
-                AddressFormat::Legacy | AddressFormat::Tex => {
+                AddressKind::Transparent => {
                     let index = match client
                         .generate_transparent_address(AccountId::ZERO, true)
                         .await
@@ -1470,12 +1386,16 @@ impl WalletService {
         };
 
         let label = clean_label(&args.label);
-        let shown = AddressMeta {
-            label,
-            tex: args.format == AddressFormat::Tex,
-            revision: match args.format {
-                AddressFormat::R0 => AddressRevision::R0,
-                _ => AddressRevision::R2,
+        let shown = match args.kind {
+            AddressKind::Unified => AddressMeta {
+                label,
+                revision: args.revision,
+                ..AddressMeta::default()
+            },
+            AddressKind::Transparent => AddressMeta {
+                label,
+                tex: args.tex,
+                ..AddressMeta::default()
             },
         };
         if !shown.is_empty() {
@@ -2591,11 +2511,11 @@ impl WalletService {
             let guard = w.client.lock().await;
             let Some(client) = guard.as_ref() else { return };
             let summary = client.transaction_summary(txid).await.ok().flatten();
-            let bal = read_balance(client).await;
+            let bal = client.account_balance(AccountId::ZERO).await.ok();
             (summary, bal)
         };
         if let Some(bal) = bal {
-            *w.balance.write().await = Some(bal);
+            *w.balance.write().await = Some(map_balance(&bal));
         }
         // The event is a hint. If the summary hasn't committed yet, a later event
         // or the GUI's own refetch picks it up.
@@ -2947,8 +2867,7 @@ fn spent_value_by_tx(summaries: &TransactionSummaries) -> HashMap<String, u64> {
                 s.transparent_coins
                     .iter()
                     .map(|c| (c.spend_summary, c.value)),
-            )
-            .chain(s.pq_coins.iter().map(|c| (c.spend_status, c.value)));
+            );
         for (status, value) in outputs {
             if let SpendStatus::Spent(txid) = status {
                 *spent_by.entry(txid.to_string()).or_insert(0) += value;
@@ -2974,7 +2893,6 @@ fn map_tx(s: &TransactionSummary, spent_by: &HashMap<String, u64>, chain: &Chain
         .chain(s.orchard_notes.iter().map(|n| n.value))
         .chain(s.sapling_notes.iter().map(|n| n.value))
         .chain(s.transparent_coins.iter().map(|c| c.value))
-        .chain(s.pq_coins.iter().map(|c| c.value))
         .sum();
     let lost = spent_by.get(&s.txid.to_string()).copied().unwrap_or(0);
     let net = gained as i64 - lost as i64;
@@ -3032,16 +2950,6 @@ fn map_notes(s: &TransactionSummary, chain: &ChainType) -> Vec<Note> {
         }
     }
     for c in &s.transparent_coins {
-        notes.push(Note {
-            pool: Pool::Transparent,
-            direction: NoteDirection::Received,
-            output_index: c.output_index,
-            value_zat: c.value.to_string(),
-            memo: None,
-            recipient: None,
-        });
-    }
-    for c in &s.pq_coins {
         notes.push(Note {
             pool: Pool::Transparent,
             direction: NoteDirection::Received,
@@ -3157,38 +3065,25 @@ fn clean_label(label: &str) -> Option<String> {
     (!trimmed.is_empty()).then(|| trimmed.chars().take(64).collect())
 }
 
-fn total_confirmed_zats(balance: &Balance) -> u64 {
+fn total_confirmed_zats(bal: &AccountBalance) -> u64 {
     [
-        &balance.orchard,
-        &balance.sapling,
-        &balance.transparent,
-        &balance.ironwood,
+        bal.confirmed_orchard_balance,
+        bal.confirmed_sapling_balance,
+        bal.confirmed_transparent_balance,
+        bal.confirmed_ironwood_balance,
     ]
     .into_iter()
-    .flatten()
-    .filter_map(|pool| pool.confirmed.parse::<u64>().ok())
+    .filter_map(|z| z.map(Zatoshis::into_u64))
     .sum()
 }
 
-/// The balance of each Pool. Post-quantum coins are transparent ones to the user, and
-/// ekdromos finds them in blocks only, so their value is confirmed.
-async fn read_balance(client: &LightClient) -> Option<Balance> {
-    let balance = client.account_balance(AccountId::ZERO).await.ok()?;
-    let post_quantum = client.pq_balance(AccountId::ZERO).await.ok()?;
-    Some(map_balance(&balance, post_quantum.map(|pq| pq.unspent)))
-}
-
-fn map_balance(bal: &AccountBalance, post_quantum: Option<Zatoshis>) -> Balance {
-    let with_pq = |legacy: Option<Zatoshis>| match (legacy, post_quantum) {
-        (Some(legacy), Some(pq)) => legacy + pq,
-        (legacy, pq) => legacy.or(pq),
-    };
+fn map_balance(bal: &AccountBalance) -> Balance {
     Balance {
         orchard: pool_balance(bal.confirmed_orchard_balance, bal.total_orchard_balance),
         sapling: pool_balance(bal.confirmed_sapling_balance, bal.total_sapling_balance),
         transparent: pool_balance(
-            with_pq(bal.confirmed_transparent_balance),
-            with_pq(bal.total_transparent_balance),
+            bal.confirmed_transparent_balance,
+            bal.total_transparent_balance,
         ),
         ironwood: pool_balance(bal.confirmed_ironwood_balance, bal.total_ironwood_balance),
     }
@@ -3916,10 +3811,6 @@ mod tests {
     }
 
     async fn open_wallet(name: &str) -> (Arc<WalletService>, Arc<LoadedWallet>) {
-        open_wallet_at(name, 419_200).await
-    }
-
-    async fn open_wallet_at(name: &str, birthday: u32) -> (Arc<WalletService>, Arc<LoadedWallet>) {
         let (service, wallet) = service_with_spy(name, Arc::new(SpyNotifier::new()), 100).await;
         let client = LightClient::create(
             FileStore::new(wallet.paths.wallet_file()),
@@ -3927,7 +3818,7 @@ mod tests {
             parse_indexer_uri("https://zec.rocks:443"),
             WalletConfig::Ufvk {
                 ufvk: sample_ufvk(),
-                birthday: Birthday::Height(birthday),
+                birthday: Birthday::Height(419_200),
                 wallet_settings: wallet_settings(),
             },
             Encryption::None,
@@ -3941,7 +3832,9 @@ mod tests {
 
     fn unified(label: &str) -> NewAddressArgs {
         NewAddressArgs {
-            format: AddressFormat::R2,
+            kind: AddressKind::Unified,
+            tex: false,
+            revision: AddressRevision::R2,
             label: label.into(),
         }
     }
@@ -3977,7 +3870,7 @@ mod tests {
         assert_eq!(wallet.addresses.read().await.len(), count);
         let made = service
             .new_address(NewAddressArgs {
-                format: AddressFormat::R0,
+                revision: AddressRevision::R0,
                 ..unified("")
             })
             .await
@@ -4003,88 +3896,13 @@ mod tests {
 
         let transparent = service
             .new_address(NewAddressArgs {
-                format: AddressFormat::Legacy,
+                kind: AddressKind::Transparent,
                 ..unified("")
             })
             .await
             .unwrap();
-        assert_eq!(next.legacy, Some(transparent.address));
+        assert_eq!(next.transparent, Some(transparent.address));
         assert!(next.tex.unwrap().starts_with("tex1"));
-    }
-
-    fn pq_viewing_key() -> ImportPqKeyArgs {
-        let receiver = PqReceiver {
-            parameters: pq_parameters(0, 1).unwrap(),
-            commitment: [1; 32],
-        };
-        ImportPqKeyArgs {
-            viewing_key: encode_viewing_key(ChainType::Mainnet, &[receiver]).unwrap(),
-        }
-    }
-
-    #[tokio::test]
-    async fn a_post_quantum_address_needs_its_viewing_key() {
-        let (service, wallet) = open_wallet_at("address-pq", 3_700_000).await;
-        let pq = || NewAddressArgs {
-            format: AddressFormat::Pq,
-            ..unified("Till")
-        };
-        assert!(service.preview_address().await.unwrap().needs_pq_key);
-        assert!(service.new_address(pq()).await.is_err());
-        let wrong = ImportPqKeyArgs {
-            viewing_key: sample_ufvk(),
-        };
-        assert!(service.import_pq_key(wrong).await.is_err());
-
-        let preview = service.import_pq_key(pq_viewing_key()).await.unwrap();
-        assert!(!preview.needs_pq_key);
-        let made = service.new_address(pq()).await.unwrap();
-        assert!(made.address.starts_with("tu1"));
-        assert_eq!(preview.pq, Some(made.address.clone()));
-        assert!(made.post_quantum);
-        assert_eq!(made.kind, AddressKind::Transparent);
-        assert_eq!(made.label.as_deref(), Some("Till"));
-
-        let again = service.new_address(pq()).await.unwrap();
-        assert_eq!(again.id, made.id);
-        let rows = wallet.addresses.read().await;
-        assert_eq!(rows.iter().filter(|a| a.post_quantum).count(), 1);
-    }
-
-    #[tokio::test]
-    async fn a_post_quantum_address_waits_for_nu8() {
-        let (service, wallet) = open_wallet("address-pq-early").await;
-        let preview = service.import_pq_key(pq_viewing_key()).await.unwrap();
-        assert_eq!(preview.pq, None);
-        assert_eq!(preview.pq_from, Some(3_685_000));
-        assert!(wallet
-            .addresses
-            .read()
-            .await
-            .iter()
-            .all(|a| !a.post_quantum));
-    }
-
-    #[test]
-    fn post_quantum_coins_count_as_transparent_balance() {
-        let none = AccountBalance {
-            unconfirmed_orchard_balance: None,
-            unconfirmed_sapling_balance: None,
-            unconfirmed_transparent_balance: None,
-            unconfirmed_ironwood_balance: None,
-            total_orchard_balance: None,
-            confirmed_orchard_balance: None,
-            total_sapling_balance: None,
-            confirmed_sapling_balance: None,
-            total_transparent_balance: None,
-            confirmed_transparent_balance: None,
-            total_ironwood_balance: None,
-            confirmed_ironwood_balance: None,
-        };
-        let pq = Zatoshis::const_from_u64(7);
-        let balance = map_balance(&none, Some(pq));
-        assert_eq!(total_confirmed_zats(&balance), 7);
-        assert_eq!(balance.transparent.unwrap().total, "7");
     }
 
     #[tokio::test]
@@ -4101,7 +3919,9 @@ mod tests {
 
         let made = service
             .new_address(NewAddressArgs {
-                format: AddressFormat::Tex,
+                kind: AddressKind::Transparent,
+                tex: true,
+                revision: AddressRevision::R2,
                 label: "Exchange".into(),
             })
             .await
@@ -4403,7 +4223,7 @@ mod tests {
     }
 
     use ekdromos::wallet::summary::data::{BasicNoteSummary, OutgoingPqCoinSummary, SendType};
-    use ekdromos_common::pq::{encode_viewing_key, PqReceiver};
+    use ekdromos_common::pq::PqReceiver;
     use ekdromos_common::status::ConfirmationStatus;
     use ekdromos_common::transaction::ChainTransaction;
     use zcash_primitives::transaction::v7::{

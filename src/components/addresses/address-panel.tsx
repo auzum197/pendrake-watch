@@ -213,12 +213,7 @@ export function AddressPanel({
         <div className="relative flex max-h-(--address-panel-max) flex-col gap-4 overflow-x-hidden overflow-y-auto p-5 text-sm">
           <header className="flex items-center justify-between">
             <h2 className="font-heading text-base font-semibold">
-              {shown.postQuantum
-                ? "Post-quantum"
-                : shown.tex
-                  ? "TEX"
-                  : KIND_LABEL[shown.kind]}{" "}
-              address
+              {shown.tex ? "TEX" : KIND_LABEL[shown.kind]} address
             </h2>
             <button
               type="button"
@@ -251,7 +246,7 @@ export function AddressPanel({
             />
           </div>
           <CopyAddress address={shown.address} className="address-key" />
-          {shown.kind === "transparent" && !shown.postQuantum && (
+          {shown.kind === "transparent" && (
             <p className="flex items-center gap-2 text-xs text-muted-foreground">
               <CautionGlyph />
               {LEGACY_MESSAGE}

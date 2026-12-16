@@ -179,7 +179,9 @@ describe("FakeDaemon addresses", () => {
   const list = (daemon: FakeDaemon) =>
     daemon.call("get_addresses", {}) as WalletAddress[];
   const spec = {
-    format: "r2",
+    kind: "unified",
+    tex: false,
+    revision: "r2",
     label: "",
   };
 
@@ -202,26 +204,11 @@ describe("FakeDaemon addresses", () => {
     expect(list(daemon)).toHaveLength(before);
     const made = daemon.call("new_address", {
       ...spec,
-      format: "r0",
+      revision: "r0",
     }) as WalletAddress;
     expect(made.address).toBe(preview.r0);
     expect(made.address.startsWith("u")).toBe(true);
     expect(preview.r2?.startsWith("zu")).toBe(true);
-  });
-
-  it("makes the post-quantum address after its key is imported", () => {
-    const { daemon } = boot();
-    const before = daemon.call("preview_address", {}) as AddressPreview;
-    expect(before.needsPqKey).toBe(true);
-    const preview = daemon.call("import_pq_key", {
-      viewingKey: "uvi1abc",
-    }) as AddressPreview;
-    const made = daemon.call("new_address", {
-      ...spec,
-      format: "pq",
-    }) as WalletAddress;
-    expect(made.address).toBe(preview.pq);
-    expect(made.postQuantum).toBe(true);
   });
 
   it("names the unpaid transparent address in place of a new one", () => {
@@ -230,7 +217,8 @@ describe("FakeDaemon addresses", () => {
     const before = list(daemon).filter((a) => a.kind === "transparent");
     const made = daemon.call("new_address", {
       ...spec,
-      format: "tex",
+      kind: "transparent",
+      tex: true,
       label: "Exchange",
     }) as WalletAddress;
     expect(made.id).toBe(before[before.length - 1].id);

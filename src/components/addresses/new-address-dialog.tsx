@@ -13,11 +13,10 @@ import { Button } from "@/components/ui/button/button";
 import { Input } from "@/components/ui/input/input";
 import { Label } from "@/components/ui/label/label";
 import { Switch } from "@/components/ui/switch/switch";
-import { formatBlock } from "@/lib/format";
 import type {
-  AddressFormat,
   AddressKind,
   AddressPreview,
+  AddressRevision,
   NewAddress,
 } from "@/lib/ipc";
 import { KIND_LABEL, ShortAddress } from "./address-text";
@@ -41,56 +40,46 @@ const KINDS: { value: AddressKind; label: string }[] = [
   { value: "transparent", label: KIND_LABEL.transparent },
 ];
 
-const FORMATS: Record<AddressKind, { value: AddressFormat; label: string }[]> =
-  {
-    unified: [
-      { value: "r2", label: "Revision 2" },
-      { value: "r0", label: "Revision 0" },
-    ],
-    transparent: [
-      { value: "pq", label: "Post-quantum" },
-      { value: "legacy", label: "Legacy" },
-    ],
-  };
+type Format = AddressRevision | "pq" | "legacy";
 
-function noteFor(format: AddressFormat, needsKey: boolean): string {
-  if (needsKey)
-    return "Paste the post-quantum viewing key that your spending wallet exports.";
-  switch (format) {
-    case "r0":
-      return "For a sender that cannot read zu1 addresses.";
-    case "pq":
-      return "This wallet has one. Payments to it are publicly linked.";
-    default:
-      return "Orchard receiver only.";
-  }
-}
+const FORMATS: Record<AddressKind, { value: Format; label: string }[]> = {
+  unified: [
+    { value: "r2", label: "Revision 2" },
+    { value: "r0", label: "Revision 0" },
+  ],
+  transparent: [
+    { value: "pq", label: "Post-quantum" },
+    { value: "legacy", label: "Legacy" },
+  ],
+};
+
+const NOTES: Record<Exclude<Format, "legacy">, string> = {
+  r2: "Orchard receiver only.",
+  r0: "For a sender that cannot read zu1 addresses.",
+  pq: "A viewing key cannot make post-quantum addresses. Import one from your spending wallet.",
+};
 
 export function NewAddressDialog({
   open,
   initialKind,
   preview,
   onOpenChange,
-  onImportKey,
+  onImport,
   onCreate,
 }: {
   open: boolean;
   initialKind: AddressKind;
   preview: AddressPreview | null;
   onOpenChange: (open: boolean) => void;
-  onImportKey: (viewingKey: string) => Promise<void>;
+  onImport: () => void;
   onCreate: (spec: NewAddress) => Promise<void>;
 }) {
   const labelId = useId();
   const texId = useId();
   const [label, setLabel] = useState("");
   const [kind, setKind] = useState(initialKind);
-  const [picked, setPicked] = useState<AddressFormat>(
-    FORMATS[initialKind][0].value,
-  );
+  const [picked, setPicked] = useState<Format>(FORMATS[initialKind][0].value);
   const [tex, setTex] = useState(false);
-  const [pqKey, setPqKey] = useState("");
-  const [keyError, setKeyError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [wasOpen, setWasOpen] = useState(open);
 
@@ -105,30 +94,30 @@ export function NewAddressDialog({
       pickKind(initialKind);
       setLabel("");
       setTex(false);
-      setPqKey("");
-      setKeyError(null);
     }
   }
 
-  const format = picked === "legacy" && tex ? "tex" : picked;
-  const needsKey = format === "pq" && preview?.needsPqKey === true;
-  const next = preview?.[format];
+  const next = nextAddress();
 
-  async function importKey() {
-    setBusy(true);
-    setKeyError(null);
-    try {
-      await onImportKey(pqKey);
-    } catch (e) {
-      setKeyError(String(e));
-    } finally {
-      setBusy(false);
+  function nextAddress(): string | undefined {
+    switch (picked) {
+      case "pq":
+        return undefined;
+      case "legacy":
+        return tex ? preview?.tex : preview?.transparent;
+      default:
+        return preview?.[picked];
     }
   }
 
   async function create() {
     setBusy(true);
-    await onCreate({ format, label }).finally(() => setBusy(false));
+    await onCreate({
+      kind,
+      tex,
+      revision: picked === "r0" ? "r0" : "r2",
+      label,
+    }).finally(() => setBusy(false));
   }
 
   return (
@@ -174,37 +163,16 @@ export function NewAddressDialog({
                   <Label htmlFor={texId}>TEX</Label>
                   <Switch id={texId} checked={tex} onCheckedChange={setTex} />
                 </div>
-              ) : needsKey && keyError ? (
-                <p role="alert" className="line-clamp-2 text-destructive">
-                  {keyError}
-                </p>
               ) : (
-                <p
-                  key={`${format}-${needsKey}`}
-                  className="address-new-swap text-balance"
-                >
-                  {noteFor(format, needsKey)}
+                <p key={picked} className="address-new-swap text-balance">
+                  {NOTES[picked]}
                 </p>
               )}
             </div>
           </div>
 
           <div className="flex h-9 items-center justify-center">
-            {needsKey ? (
-              <Input
-                value={pqKey}
-                aria-label="Post-quantum viewing key"
-                aria-invalid={keyError !== null}
-                placeholder="uvi1…"
-                spellCheck={false}
-                autoComplete="off"
-                className="address-new-field font-mono"
-                onChange={(e) => {
-                  setPqKey(e.target.value);
-                  setKeyError(null);
-                }}
-              />
-            ) : next ? (
+            {next ? (
               <output
                 key={next}
                 aria-label="Address preview"
@@ -213,11 +181,9 @@ export function NewAddressDialog({
                 <ShortAddress address={next} />
               </output>
             ) : (
-              preview && (
-                <p className="text-sm text-muted-foreground">
-                  {format === "pq" && preview.pqFrom !== undefined
-                    ? `Available from block ${formatBlock(preview.pqFrom)}`
-                    : "Not available for this wallet"}
+              (picked === "pq" || preview) && (
+                <p className="address-new-swap text-sm font-medium">
+                  Not supported for this wallet
                 </p>
               )
             )}
@@ -226,13 +192,8 @@ export function NewAddressDialog({
 
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
-          {needsKey ? (
-            <Button
-              disabled={busy || pqKey.trim() === ""}
-              onClick={() => void importKey()}
-            >
-              Add key
-            </Button>
+          {picked === "pq" ? (
+            <Button onClick={onImport}>Import</Button>
           ) : (
             <Button
               disabled={busy || (preview !== null && !next)}

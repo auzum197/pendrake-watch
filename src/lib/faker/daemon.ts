@@ -33,7 +33,6 @@ import {
   generateEvents,
   ledgerAt,
   madeAddress,
-  pqAddress,
   revision0Address,
   texAddress,
   txidOf,
@@ -492,37 +491,20 @@ export class FakeDaemon {
         return {
           r0: revision0Address(unified),
           r2: unified,
-          legacy: transparent,
+          transparent,
           tex: texAddress(transparent, w.spec.persona.network),
-          pq: this.rows(w).find((a) => a.postQuantum)?.address,
-          needsPqKey: !this.rows(w).some((a) => a.postQuantum),
         };
-      }
-      case "import_pq_key": {
-        const w = this.open();
-        if (!/^uvi(test|regtest)?1/.test(str(args, "viewingKey").trim()))
-          throw "this is not a post-quantum viewing key";
-        if (!this.rows(w).some((a) => a.postQuantum)) {
-          const { network, seed } = w.spec.persona;
-          w.made.push(pqAddress(network, seed));
-        }
-        return this.call("preview_address", {});
       }
       case "new_address": {
         const w = this.open();
-        const format = str(args, "format");
         const kind =
-          format === "r2" || format === "r0" ? "unified" : "transparent";
-        const target =
-          format === "pq"
-            ? this.rows(w).find((a) => a.postQuantum)
-            : this.nextAddress(w, kind);
-        if (!target) throw "the wallet has no post-quantum receivers";
+          str(args, "kind") === "transparent" ? "transparent" : "unified";
+        const target = this.nextAddress(w, kind);
         if (!this.rows(w).includes(target)) w.made.push(target);
         w.named[target.id] = {
           label: str(args, "label").trim() || undefined,
-          tex: format === "tex",
-          revision0: format === "r0",
+          tex: kind === "transparent" && bool(args, "tex"),
+          revision0: kind === "unified" && str(args, "revision") === "r0",
         };
         const made = this.addresses(w).find((a) => a.id === target.id);
         if (!made) throw "the new address is not in the Wallet";
@@ -748,7 +730,7 @@ export class FakeDaemon {
     w: FakeWallet,
     kind: WalletAddress["kind"],
   ): WalletAddress {
-    const all = this.rows(w).filter((a) => a.kind === kind && !a.postQuantum);
+    const all = this.rows(w).filter((a) => a.kind === kind);
     const newest = all[all.length - 1];
     if (kind === "transparent" && newest && newest.firstReceived === null)
       return newest;

@@ -11,7 +11,6 @@ import {
 import { appToast } from "@/components/app/app-toast/app-toast";
 import { reloadWalletData, useWalletData } from "@/hooks/use-wallet-data";
 import {
-  importPqKey,
   newAddress,
   previewAddress,
   setAddressLabel,
@@ -124,10 +123,9 @@ export function AddressesPage() {
         open={creating}
         initialKind={kind}
         preview={preview}
-        onImportKey={async (key) => {
-          setPreview(await importPqKey(key));
-          reloadWalletData();
-        }}
+        onImport={() =>
+          void navigate({ to: "/onboarding", search: { mode: "add" } })
+        }
         onOpenChange={setCreating}
         onCreate={create}
       />

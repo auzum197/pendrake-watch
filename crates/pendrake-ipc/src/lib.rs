@@ -52,7 +52,6 @@ pub enum Call {
     GetNotes,
     GetAddresses,
     PreviewAddress,
-    ImportPqKey(ImportPqKeyArgs),
     NewAddress(NewAddressArgs),
     SetAddressLabel(SetAddressLabelArgs),
     ParseUfvk(ParseUfvkArgs),
@@ -96,7 +95,6 @@ impl Call {
             | Call::SetFiatEnabled(_)
             | Call::SetDiscreet(_)
             | Call::SetWalletLabel(_)
-            | Call::ImportPqKey(_)
             | Call::NewAddress(_)
             | Call::SetAddressLabel(_)
             | Call::RescanWallet(_)
@@ -141,7 +139,6 @@ impl Call {
             | Call::GetNotes
             | Call::GetAddresses
             | Call::PreviewAddress
-            | Call::ImportPqKey(_)
             | Call::NewAddress(_)
             | Call::SetAddressLabel(_)
             | Call::SetIndexer(_)
@@ -319,20 +316,19 @@ pub struct SetWalletLabelArgs {
     pub label: String,
 }
 
+/// What to make on the Selected Wallet. A unified address carries the Orchard
+/// receiver only, since the Sapling pool closes to deposits at NU8 (ZIP 219).
+/// `tex` is the encoding a transparent address is shown in, ignored for a
+/// unified one, and `revision` is the encoding of a unified one, ignored for a
+/// transparent one.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NewAddressArgs {
-    pub format: AddressFormat,
+    pub kind: AddressKind,
+    pub tex: bool,
+    #[serde(default)]
+    pub revision: AddressRevision,
     pub label: String,
-}
-
-/// The post-quantum viewing key of the Selected Wallet: a Revision 2 unified
-/// incoming viewing key with the list of receivers (ZIP 333), which a full viewing
-/// key cannot derive.
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ImportPqKeyArgs {
-    pub viewing_key: String,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -373,8 +369,6 @@ pub struct WalletAddress {
     pub address: String,
     pub label: Option<String>,
     pub tex: bool,
-    /// A transparent address with a post-quantum receiver (ZIP 333), shown as `tu1`.
-    pub post_quantum: bool,
     pub receivers: Vec<AddressReceiver>,
     pub first_received: Option<u64>,
     /// The transactions that paid this address, each listed once.
@@ -402,24 +396,8 @@ pub enum AddressRevision {
     R2,
 }
 
-/// What [`Call::NewAddress`] makes. `R2` and `R0` carry the Orchard receiver only,
-/// since the Sapling pool closes to deposits at NU8 (ZIP 219), and differ in their
-/// encoding. `Pq` is the post-quantum `tu1` address. `Legacy` is a P2PKH address and
-/// `Tex` the same one in its TEX encoding (ZIP 320).
-#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
-#[cfg_attr(feature = "bindings", ts(export, export_to = "wire.ts"))]
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum AddressFormat {
-    R2,
-    R0,
-    Pq,
-    Legacy,
-    Tex,
-}
-
-/// The address that [`Call::NewAddress`] would return next, in each format. A
-/// field is absent when the Wallet cannot make it.
+/// The address that [`Call::NewAddress`] would return next, in each encoding. A
+/// field is absent when the Wallet's key has no such receiver.
 #[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
 #[cfg_attr(feature = "bindings", ts(export, export_to = "wire.ts"))]
 #[derive(Debug, Clone, Default, Serialize)]
@@ -433,21 +411,10 @@ pub struct AddressPreview {
     pub r2: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "bindings", ts(optional))]
-    pub pq: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "bindings", ts(optional))]
-    pub legacy: Option<String>,
+    pub transparent: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "bindings", ts(optional))]
     pub tex: Option<String>,
-    /// Set while the Wallet has no post-quantum viewing key.
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub needs_pq_key: bool,
-    /// The height from which the Wallet can give out its post-quantum address,
-    /// absent once it is reached.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "bindings", ts(optional))]
-    pub pq_from: Option<u32>,
 }
 
 #[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
