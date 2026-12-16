@@ -31,7 +31,7 @@ TARGET_DIR="$CRATES/target/$PROFILE"
 DYLIB="$TARGET_DIR/libpendrake_ffi.dylib"
 
 echo "==> building engine cdylib ($PROFILE)"
-( cd "$CRATES" && PROTOC="$(command -v protoc)" cargo build $CARGO_PROFILE_FLAG -p pendrake-ffi )
+( cd "$CRATES" && cargo build $CARGO_PROFILE_FLAG -p pendrake-ffi )
 
 echo "==> generating swift bindings"
 ( cd "$CRATES" && cargo run --quiet $CARGO_PROFILE_FLAG -p pendrake-ffi --bin uniffi-bindgen -- \

@@ -21,6 +21,7 @@ import {
 } from "./address-text";
 import { PearlQr, warmPearlQr } from "./pearl-qr";
 import { PointerSurface } from "./pointer-surface";
+import { SaplingMark } from "./sapling-mark";
 
 const QR_SIZE = 278;
 
@@ -112,9 +113,11 @@ function QrWell({
 
 function AddressFacts({
   address,
+  chainTip,
   onPayments,
 }: {
   address: WalletAddress;
+  chainTip: number;
   onPayments: () => void;
 }) {
   return (
@@ -123,10 +126,17 @@ function AddressFacts({
         {address.receivers.map((receiver) => (
           <li
             key={receiver.pool}
-            className={`flex items-center justify-between py-1.5 ${receiver.received === 0 ? "opacity-40" : ""}`}
+            className="flex items-center justify-between py-1.5"
           >
-            <span className={POOL_TEXT[receiver.pool]}>
-              {POOL_LABEL[receiver.pool]}
+            <span className="flex items-center gap-1.5">
+              <span
+                className={`${POOL_TEXT[receiver.pool]} ${receiver.received === 0 ? "opacity-40" : ""}`}
+              >
+                {POOL_LABEL[receiver.pool]}
+              </span>
+              {receiver.closesAt !== undefined && (
+                <SaplingMark closesAt={receiver.closesAt} chainTip={chainTip} />
+              )}
             </span>
             {receiver.received > 0 && (
               <span
@@ -166,12 +176,14 @@ function AddressFacts({
 
 export function AddressPanel({
   address,
+  chainTip,
   anchor,
   onLabel,
   onPayments,
   onClose,
 }: {
   address: WalletAddress | null;
+  chainTip: number;
   anchor: HTMLElement | null;
   onLabel?: (label: string) => void;
   onPayments: () => void;
@@ -245,7 +257,11 @@ export function AddressPanel({
             </p>
           )}
 
-          <AddressFacts address={shown} onPayments={onPayments} />
+          <AddressFacts
+            address={shown}
+            chainTip={chainTip}
+            onPayments={onPayments}
+          />
         </div>
       )}
     </PointerSurface>

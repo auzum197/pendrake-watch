@@ -3,16 +3,19 @@ import { DiscreetValue } from "@/components/ui/discreet-value/discreet-value";
 import { useMasked } from "@/lib/discreet";
 import type { AddressKind, WalletAddress } from "@/lib/ipc";
 import { AddressCell, ReceivedDate } from "./address-text";
+import { SaplingMark } from "./sapling-mark";
 
 export function AddressList({
   kind,
   addresses,
+  chainTip,
   selected,
   onSelect,
   onAnchor,
 }: {
   kind: AddressKind;
   addresses: WalletAddress[];
+  chainTip: number;
   selected: string | null;
   onSelect: (address: WalletAddress) => void;
   onAnchor: (row: HTMLElement | null) => void;
@@ -61,8 +64,23 @@ export function AddressList({
               />
             </span>
             {unified && (
-              <span data-panel-anchor="" className="justify-self-start">
+              <span
+                data-panel-anchor=""
+                className="flex items-center gap-1.5 justify-self-start"
+              >
                 <TxPools pools={entry.receivers.map((r) => r.pool)} />
+                {!masked &&
+                  entry.receivers.map(
+                    ({ pool, closesAt }) =>
+                      closesAt !== undefined && (
+                        <SaplingMark
+                          key={pool}
+                          closesAt={closesAt}
+                          chainTip={chainTip}
+                          onClick={() => onSelect(entry)}
+                        />
+                      ),
+                  )}
               </span>
             )}
             <span

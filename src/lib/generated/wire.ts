@@ -2,7 +2,12 @@
 
 export type AddressKind = "unified" | "transparent";
 
-export type AddressReceiver = { pool: Pool, received: number, };
+export type AddressReceiver = { pool: Pool, received: number, 
+/**
+ * The height from which the Pool takes no new value, on a chain that has one:
+ * NU8 for Sapling (ZIP 219).
+ */
+closesAt?: number, };
 
 export type Balance = { orchard?: PoolBalance, sapling?: PoolBalance, transparent?: PoolBalance, ironwood?: PoolBalance, };
 
@@ -201,7 +206,12 @@ netZat: string, status: TxStatus,
  * The transaction's outputs the Wallet can see, both directions, carried so
  * the GUI can show per-note Pool/value/memo and the has-memo indicator.
  */
-notes: Array<Note>, };
+notes: Array<Note>, 
+/**
+ * Set when the transaction has v7 bundles this version cannot read. Funds in
+ * them are missing from `value_zat`, `net_zat`, `notes` and the balance.
+ */
+unrecognized?: boolean, };
 
 export type TxKind = "received" | "sent";
 
