@@ -1,0 +1,207 @@
+{
+  "components": {
+    "components-addresses-new-address-dialog": {
+      "id": "components-addresses-new-address-dialog",
+      "name": "NewAddressDialog",
+      "path": "./src/components/addresses/new-address-dialog.stories.tsx",
+      "jsDocTags": {},
+      "reactComponentMeta": {
+        "displayName": "NewAddressDialog",
+        "exportName": "NewAddressDialog",
+        "filePath": "/home/runner/work/pendrake-watch/pendrake-watch/src/components/addresses/new-address-dialog.tsx",
+        "description": "",
+        "jsDocTags": {},
+        "props": {
+          "open": {
+            "name": "open",
+            "required": true,
+            "type": {
+              "name": "boolean"
+            },
+            "description": "",
+            "defaultValue": null,
+            "declarations": [
+              {
+                "name": "TypeLiteral",
+                "fileName": "src/components/addresses/new-address-dialog.tsx"
+              }
+            ]
+          },
+          "initialKind": {
+            "name": "initialKind",
+            "required": true,
+            "type": {
+              "name": "enum",
+              "raw": "\"unified\" | \"transparent\"",
+              "value": [
+                {
+                  "value": "\"unified\""
+                },
+                {
+                  "value": "\"transparent\""
+                }
+              ]
+            },
+            "description": "",
+            "defaultValue": null,
+            "declarations": [
+              {
+                "name": "TypeLiteral",
+                "fileName": "src/components/addresses/new-address-dialog.tsx"
+              }
+            ]
+          },
+          "preview": {
+            "name": "preview",
+            "required": true,
+            "type": {
+              "name": "AddressPreview | null"
+            },
+            "description": "",
+            "defaultValue": null,
+            "declarations": [
+              {
+                "name": "TypeLiteral",
+                "fileName": "src/components/addresses/new-address-dialog.tsx"
+              }
+            ]
+          },
+          "onOpenChange": {
+            "name": "onOpenChange",
+            "required": true,
+            "type": {
+              "name": "(open: boolean) => void"
+            },
+            "description": "",
+            "defaultValue": null,
+            "declarations": [
+              {
+                "name": "TypeLiteral",
+                "fileName": "src/components/addresses/new-address-dialog.tsx"
+              }
+            ]
+          },
+          "onImport": {
+            "name": "onImport",
+            "required": true,
+            "type": {
+              "name": "() => void"
+            },
+            "description": "",
+            "defaultValue": null,
+            "declarations": [
+              {
+                "name": "TypeLiteral",
+                "fileName": "src/components/addresses/new-address-dialog.tsx"
+              }
+            ]
+          },
+          "onCreate": {
+            "name": "onCreate",
+            "required": true,
+            "type": {
+              "name": "(spec: NewAddress) => Promise<void>"
+            },
+            "description": "",
+            "defaultValue": null,
+            "declarations": [
+              {
+                "name": "TypeLiteral",
+                "fileName": "src/components/addresses/new-address-dialog.tsx"
+              }
+            ]
+          }
+        }
+      },
+      "argTypes": {
+        "open": {
+          "name": "open",
+          "description": "",
+          "type": {
+            "required": true,
+            "name": "boolean"
+          },
+          "table": {
+            "type": {
+              "summary": "boolean"
+            }
+          }
+        },
+        "initialKind": {
+          "name": "initialKind",
+          "description": "",
+          "type": {
+            "required": true,
+            "raw": "\"unified\" | \"transparent\"",
+            "name": "enum",
+            "value": [
+              "unified",
+              "transparent"
+            ]
+          },
+          "table": {
+            "type": {
+              "summary": "\"unified\" | \"transparent\""
+            }
+          }
+        },
+        "preview": {
+          "name": "preview",
+          "description": "",
+          "type": {
+            "required": true,
+            "name": "other",
+            "value": "AddressPreview | null"
+          },
+          "table": {
+            "type": {
+              "summary": "AddressPreview | null"
+            }
+          }
+        },
+        "onOpenChange": {
+          "name": "onOpenChange",
+          "description": "",
+          "type": {
+            "required": true,
+            "name": "function",
+            "value": "(open: boolean) => void"
+          },
+          "table": {
+            "type": {
+              "summary": "(open: boolean) => void"
+            }
+          }
+        },
+        "onImport": {
+          "name": "onImport",
+          "description": "",
+          "type": {
+            "required": true,
+            "name": "function",
+            "value": "() => void"
+          },
+          "table": {
+            "type": {
+              "summary": "() => void"
+            }
+          }
+        },
+        "onCreate": {
+          "name": "onCreate",
+          "description": "",
+          "type": {
+            "required": true,
+            "name": "function",
+            "value": "(spec: NewAddress) => Promise<void>"
+          },
+          "table": {
+            "type": {
+              "summary": "(spec: NewAddress) => Promise<void>"
+            }
+          }
+        }
+      }
+    }
+  }
+}
