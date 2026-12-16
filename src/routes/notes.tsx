@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { IconSearch } from "@tabler/icons-react";
+import { IconSearch, IconTimeline } from "@tabler/icons-react";
 import { appToast, TOAST_ID } from "@/components/app/app-toast/app-toast";
 import { PoolDot } from "@/components/notes/badges";
 import { DiscreetValue } from "@/components/ui/discreet-value/discreet-value";
@@ -8,6 +8,8 @@ import {
   SummaryBarSkeleton,
 } from "@/components/notes/notes-skeleton";
 import { NotesTable } from "@/components/notes/notes-table";
+import { NotesTimeline } from "@/components/notes/notes-timeline";
+import { Button } from "@/components/ui/button/button";
 import { useNotesData } from "@/hooks/use-notes-data";
 import { useTweenNumber } from "@/hooks/use-tween-number";
 import {
@@ -40,6 +42,7 @@ export function NotesPage() {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<Sort>({ key: "idx", dir: "asc" });
   const [reveal] = useState(animationsEnabled);
+  const [timeline, setTimeline] = useState(false);
 
   useEffect(() => {
     if (!error) return;
@@ -72,9 +75,20 @@ export function NotesPage() {
 
   return (
     <>
-      <h1 className="font-heading text-xl font-bold">Notes</h1>
+      <div className="flex items-center justify-between">
+        <h1 className="font-heading text-xl font-bold">Notes</h1>
+        <Button
+          variant={timeline ? "secondary" : "outline"}
+          size="sm"
+          aria-pressed={timeline}
+          onClick={() => setTimeline((on) => !on)}
+        >
+          <IconTimeline />
+          Timeline
+        </Button>
+      </div>
 
-      {loaded ? (
+      {timeline ? null : loaded ? (
         <SummaryBar notes={visible} className={reveal ? "reveal-up" : ""} />
       ) : (
         <SummaryBarSkeleton />
@@ -83,6 +97,8 @@ export function NotesPage() {
       <section className="rounded-2xl border border-border bg-card p-6">
         {!loaded ? (
           <NotesContentSkeleton />
+        ) : timeline ? (
+          <NotesTimeline notes={notes} />
         ) : (
           <div
             className={reveal ? "reveal-up" : ""}
