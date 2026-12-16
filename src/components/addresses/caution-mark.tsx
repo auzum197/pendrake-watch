@@ -1,10 +1,14 @@
 import { Tooltip } from "radix-ui";
 import { formatBlock } from "@/lib/format";
-import "./sapling-mark.css";
+import "./caution-mark.css";
 
-function CautionGlyph() {
+export function CautionGlyph() {
   return (
-    <svg aria-hidden viewBox="0 0 20 20" className="size-3.75 shrink-0">
+    <svg
+      aria-hidden
+      viewBox="0 0 20 20"
+      className="caution-glyph size-3.75 shrink-0"
+    >
       <path
         d="M10 3.6 17 15.6H3z"
         fill="currentColor"
@@ -23,6 +27,37 @@ function CautionGlyph() {
   );
 }
 
+export const LEGACY_MESSAGE = "Legacy address, not post-quantum secure";
+
+export function CautionMark({
+  message,
+  onClick,
+}: {
+  message: string;
+  onClick?: () => void;
+}) {
+  return (
+    <Tooltip.Root>
+      <Tooltip.Trigger asChild>
+        <span
+          role="img"
+          tabIndex={0}
+          aria-label={message}
+          onClick={onClick}
+          className="caution-mark"
+        >
+          <CautionGlyph />
+        </span>
+      </Tooltip.Trigger>
+      <Tooltip.Portal>
+        <Tooltip.Content sideOffset={6} className="caution-tip">
+          {message}
+        </Tooltip.Content>
+      </Tooltip.Portal>
+    </Tooltip.Root>
+  );
+}
+
 // The Sapling pool takes no new value from the block at `closesAt` (ZIP 219).
 export function SaplingMark({
   closesAt,
@@ -33,29 +68,14 @@ export function SaplingMark({
   chainTip: number;
   onClick?: () => void;
 }) {
-  const message =
-    chainTip + 1 >= closesAt
-      ? "Sapling can no longer receive"
-      : `Sapling closes at block ${formatBlock(closesAt)}`;
-
   return (
-    <Tooltip.Root>
-      <Tooltip.Trigger asChild>
-        <span
-          role="img"
-          tabIndex={0}
-          aria-label={message}
-          onClick={onClick}
-          className="sapling-mark"
-        >
-          <CautionGlyph />
-        </span>
-      </Tooltip.Trigger>
-      <Tooltip.Portal>
-        <Tooltip.Content sideOffset={6} className="sapling-tip">
-          {message}
-        </Tooltip.Content>
-      </Tooltip.Portal>
-    </Tooltip.Root>
+    <CautionMark
+      message={
+        chainTip + 1 >= closesAt
+          ? "Sapling can no longer receive"
+          : `Sapling closes at block ${formatBlock(closesAt)}`
+      }
+      onClick={onClick}
+    />
   );
 }

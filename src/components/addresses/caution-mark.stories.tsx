@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/tanstack-react";
 import { Tooltip } from "radix-ui";
 import { expect, screen, userEvent, within } from "storybook/test";
-import { SaplingMark } from "./sapling-mark";
+import { CautionMark, LEGACY_MESSAGE, SaplingMark } from "./caution-mark";
 
 const meta = {
   component: SaplingMark,
@@ -17,6 +17,16 @@ const meta = {
 
 export default meta;
 type Story = StoryObj<typeof meta>;
+
+export const Legacy: StoryObj<typeof CautionMark> = {
+  render: () => <CautionMark message={LEGACY_MESSAGE} />,
+  play: async ({ canvasElement }) => {
+    await userEvent.hover(within(canvasElement).getByRole("img"));
+    await expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "Legacy address, not post-quantum secure",
+    );
+  },
+};
 
 export const Closing: Story = {
   play: async ({ canvasElement }) => {

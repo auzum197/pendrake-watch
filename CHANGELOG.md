@@ -8,6 +8,12 @@ A payment to a post-quantum address is a separate list in ekdromos now. The tran
 
 ---
 
+## 2026-12-16: caution sign on transparent addresses
+
+Every transparent address now carries the caution sign in the Addresses list, with a tooltip that says it is a legacy address and not post-quantum secure. The line in the address panel uses the same sign.
+
+---
+
 ## 2026-12-16: sync errors on discarded nullifiers and stale commitments
 
 A Wallet could stop with `action commitment: expected 32 bytes, found 0`. ekdromos discards the nullifiers of some scanned ranges and asks the Indexer for them again later. That answer carries the nullifier of each action and nothing else, and ekdromos read it as a full compact block. The new ekdromos release reads nullifiers on their own, so the sync goes on.
