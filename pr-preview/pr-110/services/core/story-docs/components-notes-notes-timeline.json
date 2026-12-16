@@ -1,0 +1,27 @@
+{
+  "components": {
+    "components-notes-notes-timeline": {
+      "id": "components-notes-notes-timeline",
+      "name": "NotesTimeline",
+      "path": "./src/components/notes/notes-timeline.stories.tsx",
+      "import": "import { NotesTimeline } from 'pendrake-watch';\nimport { walletNotes } from '@/stories/fixtures';",
+      "stories": {
+        "components-notes-notes-timeline--default": {
+          "id": "components-notes-notes-timeline--default",
+          "name": "Default",
+          "snippet": "const Default = () => <NotesTimeline notes={walletNotes} />;"
+        },
+        "components-notes-notes-timeline--before-the-first-note": {
+          "id": "components-notes-notes-timeline--before-the-first-note",
+          "name": "Before The First Note",
+          "snippet": "const BeforeTheFirstNote = () => <NotesTimeline notes={walletNotes} />;"
+        },
+        "components-notes-notes-timeline--empty": {
+          "id": "components-notes-notes-timeline--empty",
+          "name": "Empty",
+          "snippet": "const Empty = () => <NotesTimeline notes={[]} />;"
+        }
+      }
+    }
+  }
+}

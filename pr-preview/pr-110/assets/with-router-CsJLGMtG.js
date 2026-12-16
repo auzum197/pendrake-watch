@@ -1,0 +1,1 @@
+import{d as r,e as s,f as a,j as i,g as n}from"./iframe-DEf2uH0L.js";const c=t=>{const o=r({component:t}),e=s({routeTree:o,history:a({initialEntries:["/"]})});return i.jsx(n,{router:e})};export{c as w};
