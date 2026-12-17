@@ -5,7 +5,6 @@
 }
 
 .address-plate {
-  --plate-ink: #26262b;
   position: relative;
   height: 100%;
   transform-style: preserve-3d;
@@ -33,7 +32,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--plate-ink);
+  color: #26262b;
   text-align: center;
   text-shadow: 0 1px 0 rgb(255 255 255 / 0.7);
 }
@@ -42,4 +41,8 @@
   font-size: 0.875rem;
   font-weight: 500;
   color: #5d5d66;
+}
+
+.address-plate .mirage {
+  color: #26262b;
 }
