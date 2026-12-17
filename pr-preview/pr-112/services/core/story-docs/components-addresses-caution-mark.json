@@ -1,0 +1,27 @@
+{
+  "components": {
+    "components-addresses-caution-mark": {
+      "id": "components-addresses-caution-mark",
+      "name": "SaplingMark",
+      "path": "./src/components/addresses/caution-mark.stories.tsx",
+      "import": "import { CautionMark, SaplingMark } from 'pendrake-watch';\nimport { Tooltip } from 'radix-ui';",
+      "stories": {
+        "components-addresses-caution-mark--legacy": {
+          "id": "components-addresses-caution-mark--legacy",
+          "name": "Legacy",
+          "snippet": "const Legacy = () => <CautionMark message={LEGACY_MESSAGE} />;"
+        },
+        "components-addresses-caution-mark--closing": {
+          "id": "components-addresses-caution-mark--closing",
+          "name": "Closing",
+          "snippet": "const Closing = () => <SaplingMark closesAt={3_685_000} chainTip={3_684_998} />;"
+        },
+        "components-addresses-caution-mark--closed": {
+          "id": "components-addresses-caution-mark--closed",
+          "name": "Closed",
+          "snippet": "const Closed = () => <SaplingMark closesAt={3_685_000} chainTip={3_684_999} />;"
+        }
+      }
+    }
+  }
+}
