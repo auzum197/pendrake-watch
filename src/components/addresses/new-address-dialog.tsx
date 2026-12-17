@@ -193,7 +193,11 @@ export function NewAddressDialog({
                     <Engraving address={next} />
                   </span>
                 ) : previewing ? (
-                  <Mirage size={40} label="Loading the address" />
+                  <Mirage
+                    size={40}
+                    label="Loading the address"
+                    className="text-(--plate-ink)"
+                  />
                 ) : (
                   preview && "Not supported for this wallet"
                 )}
