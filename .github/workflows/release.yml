@@ -314,7 +314,9 @@ jobs:
       # until a code signing certificate is added here.
       - name: Build
         shell: bash
-        run: pnpm tauri build --target "$TARGET"
+        run: |
+          pnpm tauri build --target "$TARGET" \
+            --config "{\"bundle\":{\"windows\":{\"wix\":{\"version\":\"${VERSION%%-*}\"}}}}"
 
       - name: Collect installers
         shell: bash
