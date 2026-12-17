@@ -230,7 +230,6 @@ export function NewAddressDialog({
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <Button
-              className="address-key"
               disabled={busy || (preview !== null && !next)}
               onClick={() => void create()}
             >
@@ -267,9 +266,7 @@ export function NewAddressDialog({
               </p>
             </div>
             <div className="relative flex flex-col gap-2">
-              <Button className="address-key" onClick={onImport}>
-                Import
-              </Button>
+              <Button onClick={onImport}>Import</Button>
               <Button variant="ghost" onClick={() => setAccepted(true)}>
                 I understand, use legacy
               </Button>

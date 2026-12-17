@@ -16,6 +16,12 @@ The dialog shows that address engraved on a metal plate, which turns a little to
 
 ---
 
+## 2026-12-16: deep blue buttons
+
+Every primary button is now a deep blue key, with the shading the address panel had in pearl: a gradient, a lighter edge and a dark line below that shortens on a press. White text on it has an APCA contrast of Lc 90 or more, where the light blue gave Lc 53.
+
+---
+
 ## 2026-12-16: caution sign on transparent addresses
 
 Every transparent address now carries the caution sign in the Addresses list, with a tooltip that says it is a legacy address and not post-quantum secure. The line in the address panel uses the same sign. A row with a caution sign, Sapling ones included, is dimmed until the pointer is on it or it is open.

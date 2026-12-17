@@ -104,7 +104,7 @@ export function CopyAddress({
       type="button"
       onClick={copy}
       data-copied={copied}
-      className={`address-copy flex h-9 cursor-pointer items-center justify-center gap-2 rounded-lg px-3.5 text-sm font-medium ${className ?? ""}`}
+      className={`address-copy flex h-9 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg px-3.5 text-sm font-medium ${className ?? ""}`}
     >
       <CopyIcons />
       {copied ? "Copied" : "Copy address"}

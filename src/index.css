@@ -58,6 +58,13 @@
 	--font-heading: "Space Grotesk Variable", sans-serif;
 	--ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
 	--color-brand: var(--brand);
+	/* The primary button. White text on it stays at APCA Lc 90 or more. */
+	--color-key: #1251cc;
+	--color-key-hover: #0b47b9;
+	--color-key-deep: #00369f;
+	--color-key-edge: #477ee8;
+	--shadow-key: inset 0 1px 0 rgb(255 255 255 / 0.1), 0 2px 0 rgb(0 0 0 / 0.7);
+	--shadow-key-down: inset 0 1px 0 rgb(255 255 255 / 0.1), 0 1px 0 rgb(0 0 0 / 0.7);
 	--color-brand-foreground: #101012;
 	--color-pool-orchard: var(--pool-orchard);
 	--color-pool-sapling: var(--pool-sapling);
