@@ -73,6 +73,9 @@ const notesRoute = createRoute({
   beforeLoad: () => {
     if (!isEnabled("notes")) throw redirect({ to: "/dashboard" });
   },
+  validateSearch: (s: Record<string, unknown>): { view?: "timeline" } => ({
+    view: s.view === "timeline" ? "timeline" : undefined,
+  }),
   component: NotesPage,
 });
 

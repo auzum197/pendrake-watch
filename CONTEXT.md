@@ -59,6 +59,10 @@ _Avoid_: account
 A shielded output (Orchard or Sapling) a Wallet can see. A transaction is made of notes and UTXOs. A transaction consumes input notes, nullifying them, and creates output notes, each encrypted to a recipient. A created note addressed to the Wallet is a Received note (including the change a Sent transaction returns), one addressed to someone else is a Sent note. A note's destination relative to the Wallet is a separate axis from a transaction's own Received / Sent direction, so a Sent transaction holds notes of both destinations. Within a transaction a note is identified by its Pool and its output index, the only handle it has. Only shielded notes carry a Memo.
 _Avoid_: output, coin
 
+**Note timeline**:
+The second tab of the Notes view. It shows which notes the Wallet held at one moment of its life, with the balance and the number of notes over time below. A note is held from the block that created it up to the block that spent it. A pending note has no block, so it is not on the timeline, and notes of zero value are left out until asked for.
+_Avoid_: history, graph, explorer
+
 **UTXO**:
 A transparent coin a Wallet can see, the transparent counterpart of a Note. It has a value and a direction, Received or Sent, but carries no Memo, since the transparent Pool has no memo field.
 _Avoid_: transparent note, coin, output
