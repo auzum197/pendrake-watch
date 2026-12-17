@@ -1,6 +1,11 @@
-import { useRef } from "react";
+import {
+  type RefObject,
+  type UIEvent,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { Link } from "@tanstack/react-router";
-import { useVirtualizer } from "@tanstack/react-virtual";
 import { IconArrowUpRight } from "@tabler/icons-react";
 import { ZecValue } from "@/components/app/tx-detail/zec-value";
 import { TxPools } from "@/components/app/tx-list/tx-pools";
@@ -17,6 +22,7 @@ import {
 import "./notes.css";
 
 const ROW = 36;
+const OVERSCAN = 8;
 
 const COLUMNS: { label: string; sort?: TimelineSort }[] = [
   { label: "Amount", sort: "amount" },
@@ -50,6 +56,31 @@ export function TimelineDate({ time }: { time: number }) {
   );
 }
 
+function useRowWindow(
+  scroller: RefObject<HTMLDivElement | null>,
+  count: number,
+) {
+  const [top, setTop] = useState(0);
+  const [height, setHeight] = useState(0);
+
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => setHeight(el.clientHeight));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [scroller]);
+
+  const shown = Math.ceil(height / ROW) + 1;
+  const start = Math.min(top, Math.max(0, count - shown));
+  return {
+    first: Math.max(0, start - OVERSCAN),
+    end: Math.min(count, start + shown + OVERSCAN),
+    onScroll: (e: UIEvent<HTMLDivElement>) =>
+      setTop(Math.floor(e.currentTarget.scrollTop / ROW)),
+  };
+}
+
 export function TimelineList({
   groups,
   sort,
@@ -71,13 +102,7 @@ export function TimelineList({
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const lines = linesOf(groups);
-  const virtualizer = useVirtualizer({
-    count: lines.length,
-    getScrollElement: () => scroller.current,
-    estimateSize: () => ROW,
-    getItemKey: (i) => lines[i].key,
-    overscan: 8,
-  });
+  const rows = useRowWindow(scroller, lines.length);
 
   return (
     <div className="flex min-h-56 flex-1 basis-0 flex-col gap-2">
@@ -113,20 +138,17 @@ export function TimelineList({
         ref={scroller}
         className="relative min-h-0 flex-1 overflow-y-scroll"
         onPointerLeave={() => onHover(null)}
+        onScroll={rows.onScroll}
       >
-        <div
-          className="relative"
-          style={{ height: virtualizer.getTotalSize() }}
-        >
-          {virtualizer.getVirtualItems().map((item) => {
-            const line = lines[item.index];
+        <div className="relative" style={{ height: lines.length * ROW }}>
+          {lines.slice(rows.first, rows.end).map((line, i) => {
             return (
               <div
-                key={item.key}
+                key={line.key}
                 className="absolute inset-x-0 top-0"
                 style={{
                   height: ROW,
-                  transform: `translateY(${item.start}px)`,
+                  transform: `translateY(${(rows.first + i) * ROW}px)`,
                 }}
               >
                 {line.head ? (
