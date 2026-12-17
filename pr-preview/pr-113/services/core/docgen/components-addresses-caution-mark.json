@@ -1,0 +1,106 @@
+{
+  "components": {
+    "components-addresses-caution-mark": {
+      "id": "components-addresses-caution-mark",
+      "name": "SaplingMark",
+      "path": "./src/components/addresses/caution-mark.stories.tsx",
+      "jsDocTags": {},
+      "reactComponentMeta": {
+        "displayName": "SaplingMark",
+        "exportName": "SaplingMark",
+        "filePath": "/home/runner/work/pendrake-watch/pendrake-watch/src/components/addresses/caution-mark.tsx",
+        "description": "",
+        "jsDocTags": {},
+        "props": {
+          "closesAt": {
+            "name": "closesAt",
+            "required": true,
+            "type": {
+              "name": "number"
+            },
+            "description": "",
+            "defaultValue": null,
+            "declarations": [
+              {
+                "name": "TypeLiteral",
+                "fileName": "src/components/addresses/caution-mark.tsx"
+              }
+            ]
+          },
+          "chainTip": {
+            "name": "chainTip",
+            "required": true,
+            "type": {
+              "name": "number"
+            },
+            "description": "",
+            "defaultValue": null,
+            "declarations": [
+              {
+                "name": "TypeLiteral",
+                "fileName": "src/components/addresses/caution-mark.tsx"
+              }
+            ]
+          },
+          "onClick": {
+            "name": "onClick",
+            "required": false,
+            "type": {
+              "name": "() => void"
+            },
+            "description": "",
+            "defaultValue": null,
+            "declarations": [
+              {
+                "name": "TypeLiteral",
+                "fileName": "src/components/addresses/caution-mark.tsx"
+              }
+            ]
+          }
+        }
+      },
+      "argTypes": {
+        "closesAt": {
+          "name": "closesAt",
+          "description": "",
+          "type": {
+            "required": true,
+            "name": "number"
+          },
+          "table": {
+            "type": {
+              "summary": "number"
+            }
+          }
+        },
+        "chainTip": {
+          "name": "chainTip",
+          "description": "",
+          "type": {
+            "required": true,
+            "name": "number"
+          },
+          "table": {
+            "type": {
+              "summary": "number"
+            }
+          }
+        },
+        "onClick": {
+          "name": "onClick",
+          "description": "",
+          "type": {
+            "required": false,
+            "name": "function",
+            "value": "() => void"
+          },
+          "table": {
+            "type": {
+              "summary": "() => void"
+            }
+          }
+        }
+      }
+    }
+  }
+}
