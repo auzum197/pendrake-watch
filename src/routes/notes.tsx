@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
+import { getRouteApi } from "@tanstack/react-router";
 import { IconSearch } from "@tabler/icons-react";
 import { appToast, TOAST_ID } from "@/components/app/app-toast/app-toast";
+import { UnderlineTabs } from "@/components/app/underline-tabs/underline-tabs";
 import { PoolDot } from "@/components/notes/badges";
 import { DiscreetValue } from "@/components/ui/discreet-value/discreet-value";
 import {
@@ -8,7 +10,9 @@ import {
   SummaryBarSkeleton,
 } from "@/components/notes/notes-skeleton";
 import { NotesTable } from "@/components/notes/notes-table";
+import { NotesTimeline } from "@/components/notes/notes-timeline";
 import { useNotesData } from "@/hooks/use-notes-data";
+import { useWalletData } from "@/hooks/use-wallet-data";
 import { useTweenNumber } from "@/hooks/use-tween-number";
 import {
   type Filter,
@@ -34,18 +38,60 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: "sapling", label: "Sapling" },
 ];
 
+const VIEWS: { value: View; label: string }[] = [
+  { value: "table", label: "Table" },
+  { value: "timeline", label: "Timeline" },
+];
+
+type View = "table" | "timeline";
+
+const route = getRouteApi("/app/notes");
+
 export function NotesPage() {
   const { notes, loaded, error } = useNotesData();
-  const [filter, setFilter] = useState<Filter>("all");
-  const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<Sort>({ key: "idx", dir: "asc" });
-  const [reveal] = useState(animationsEnabled);
+  const { sync } = useWalletData();
+  const { view = "table" } = route.useSearch();
+  const navigate = route.useNavigate();
 
   useEffect(() => {
     if (!error) return;
     appToast.daemon(error);
     return () => appToast.dismiss(TOAST_ID.daemon);
   }, [error]);
+
+  return (
+    <>
+      <h1 className="font-heading text-xl font-bold">Notes</h1>
+      <UnderlineTabs
+        value={view}
+        options={VIEWS}
+        onChange={(next) =>
+          void navigate({
+            search: { view: next === "timeline" ? next : undefined },
+            replace: true,
+            resetScroll: false,
+          })
+        }
+      />
+      {view === "table" && <TableView notes={notes} loaded={loaded} />}
+      {view === "timeline" && loaded && (
+        <NotesTimeline notes={notes} tip={sync?.chainTip} />
+      )}
+    </>
+  );
+}
+
+function TableView({
+  notes,
+  loaded,
+}: {
+  notes: WalletNote[];
+  loaded: boolean;
+}) {
+  const [filter, setFilter] = useState<Filter>("all");
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<Sort>({ key: "idx", dir: "asc" });
+  const [reveal] = useState(animationsEnabled);
 
   const visible = useMemo(
     () =>
@@ -72,8 +118,6 @@ export function NotesPage() {
 
   return (
     <>
-      <h1 className="font-heading text-xl font-bold">Notes</h1>
-
       {loaded ? (
         <SummaryBar notes={visible} className={reveal ? "reveal-up" : ""} />
       ) : (

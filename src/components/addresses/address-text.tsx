@@ -15,6 +15,7 @@ export const POOL_LABEL: Record<Pool, string> = {
   sapling: "Sapling",
   ironwood: "Ironwood",
   transparent: "Transparent",
+  pqTransparent: "PQ Transparent",
 };
 
 export function ShortAddress({ address }: { address: string }) {
@@ -65,7 +66,7 @@ export function ReceivedDate({ time }: { time: number }) {
   return <DiscreetValue kind="date">{formatTxDate(time)}</DiscreetValue>;
 }
 
-function useCopy(address: string) {
+export function useCopy(address: string) {
   const [copied, setCopied] = useState(false);
   const timer = useRef(0);
 
@@ -81,11 +82,11 @@ function useCopy(address: string) {
   return { copied, copy };
 }
 
-function CopyIcons() {
+export function CopyIcons({ className = "size-4" }: { className?: string }) {
   return (
     <span className="address-copy-icons">
-      <IconCopy className="size-4" />
-      <IconCheck className="size-4" />
+      <IconCopy className={className} />
+      <IconCheck className={className} />
     </span>
   );
 }

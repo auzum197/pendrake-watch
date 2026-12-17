@@ -448,12 +448,16 @@ pub enum UfvkNetwork {
 /// post-NU6.3 shielded pool; the same Orchard FVK views it.
 #[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
 #[cfg_attr(feature = "bindings", ts(export, export_to = "wire.ts"))]
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "lowercase")]
 pub enum Pool {
     Orchard,
     Sapling,
     Transparent,
+    /// Post-quantum transparent outputs, apart from the legacy ones because they
+    /// have their own keys and addresses.
+    #[serde(rename = "pqTransparent")]
+    PqTransparent,
     Ironwood,
 }
 
@@ -1015,6 +1019,20 @@ pub enum TxStatus {
     Pending,
 }
 
+/// What a Sent transaction did, mirroring the ekdromos `SendType`. `Send` paid
+/// someone else. The other three only moved the Wallet's own funds, so the balance
+/// changed by the fee alone.
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
+#[cfg_attr(feature = "bindings", ts(export, export_to = "wire.ts"))]
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum SendKind {
+    Send,
+    Shield,
+    SendToSelf,
+    PoolMove,
+}
+
 /// Which side of a transaction an output sits on. A Sent transaction still
 /// produces a Received change note, so one transaction can carry both.
 #[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
@@ -1045,6 +1063,32 @@ pub struct Note {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "bindings", ts(optional))]
     pub recipient: Option<String>,
+}
+
+/// One of the Wallet's own Notes or UTXOs that a transaction consumed. `txid` and
+/// `output_index` name the transaction and the position that created it.
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
+#[cfg_attr(feature = "bindings", ts(export, export_to = "wire.ts"))]
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TxInput {
+    pub pool: Pool,
+    pub value_zat: String,
+    pub txid: String,
+    pub output_index: u32,
+}
+
+/// How many inputs and outputs the raw transaction holds in one Pool, whether or
+/// not the Wallet can read them. An Orchard or Ironwood action counts once on each
+/// side, so padding actions are included.
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
+#[cfg_attr(feature = "bindings", ts(export, export_to = "wire.ts"))]
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PoolCount {
+    pub pool: Pool,
+    pub inputs: u32,
+    pub outputs: u32,
 }
 
 /// The lifecycle of one of the Wallet's own received outputs, for the notes debug
@@ -1100,7 +1144,19 @@ pub struct Tx {
     #[cfg_attr(feature = "bindings", ts(optional))]
     pub block_height: Option<u32>,
     pub kind: TxKind,
+    /// Present on a Sent transaction only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "bindings", ts(optional))]
+    pub send_kind: Option<SendKind>,
+    /// The Pool a `PoolMove` put the most value into.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "bindings", ts(optional))]
+    pub moved_to: Option<Pool>,
     pub value_zat: String,
+    /// Absent when the Wallet cannot see every input, as on a Received transaction.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "bindings", ts(optional))]
+    pub fee_zat: Option<String>,
     /// Signed net balance change in zatoshis (received +, sent/shield/self −).
     /// Distinct from `value_zat`, which is the display amount.
     pub net_zat: String,
@@ -1112,6 +1168,10 @@ pub struct Tx {
     /// them are missing from `value_zat`, `net_zat`, `notes` and the balance.
     #[serde(default, skip_serializing_if = "is_false")]
     pub unrecognized: bool,
+    /// The Wallet's own Notes and UTXOs this transaction consumed.
+    pub inputs: Vec<TxInput>,
+    /// Empty until the raw transaction has been read.
+    pub counts: Vec<PoolCount>,
 }
 
 #[cfg(test)]

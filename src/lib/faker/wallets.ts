@@ -1,8 +1,10 @@
 import type {
   Balance,
+  HeldPool,
   Network,
   Note,
   Pool,
+  PoolCount,
   Tx,
   TxKind,
   WalletAddress,
@@ -74,7 +76,7 @@ export function chainFor(network: Network): Chain {
 export type Persona = {
   seed: string;
   network: Network;
-  pools: Pool[];
+  pools: HeldPool[];
   birthdayHeight: number;
   txCount: number;
   receiveShare: number;
@@ -130,7 +132,7 @@ const MEMOS = [
   "☕",
 ];
 
-const POOL_WEIGHT: Record<Pool, number> = {
+const POOL_WEIGHT: Record<HeldPool, number> = {
   orchard: 6,
   sapling: 3,
   transparent: 1,
@@ -139,7 +141,7 @@ const POOL_WEIGHT: Record<Pool, number> = {
 
 const RECIPIENT_POOLS: Pool[] = ["orchard", "sapling", "transparent"];
 
-function pickPool(r: Rng, pools: Pool[]): Pool {
+function pickPool(r: Rng, pools: HeldPool[]): HeldPool {
   const total = pools.reduce((acc, p) => acc + POOL_WEIGHT[p], 0);
   let roll = r.next() * total;
   for (const p of pools) {
@@ -285,6 +287,21 @@ export function confirmEvents(events: TxEvent[]): TxEvent[] {
   return events.map((e) => (e.pending ? { ...e, pending: false } : e));
 }
 
+const MIN_ACTIONS = 2;
+
+function countsFor(spent: number, spentPool: Pool, outs: Note[]): PoolCount[] {
+  const pools = [...new Set([spentPool, ...outs.map((n) => n.pool)])];
+  return pools.map((pool) => {
+    const inputs = pool === spentPool ? spent : 0;
+    const outputs = outs.filter((n) => n.pool === pool).length;
+    if (pool === "sapling" || pool === "transparent") {
+      return { pool, inputs, outputs };
+    }
+    const actions = Math.max(inputs, outputs, MIN_ACTIONS);
+    return { pool, inputs: actions, outputs: actions };
+  });
+}
+
 function receive(
   r: Rng,
   ev: TxEvent,
@@ -328,6 +345,8 @@ function receive(
     netZat: String(value),
     status: height === null ? "pending" : "confirmed",
     notes: outs,
+    inputs: [],
+    counts: countsFor(0, ev.pool, outs),
   };
   if (height !== null) tx.blockHeight = height;
   return tx;
@@ -405,9 +424,18 @@ function send(
     blockHeight: height,
     kind: "sent",
     valueZat: String(want),
+    sendKind: "send",
+    feeZat: String(fee),
     netZat: String(-(want + fee)),
     status: "confirmed",
     notes: outs,
+    inputs: inputs.map((n) => ({
+      pool: n.pool,
+      valueZat: n.valueZat,
+      txid: n.txid,
+      outputIndex: 0,
+    })),
+    counts: countsFor(inputs.length, inputs[0].pool, outs),
   };
 }
 
@@ -535,7 +563,7 @@ export function ledgerAt(ledger: Ledger, height: number): Ledger {
   };
 }
 
-export function balanceOf(notes: WalletNote[], pools: Pool[]): Balance {
+export function balanceOf(notes: WalletNote[], pools: HeldPool[]): Balance {
   const balance: Balance = {};
   for (const pool of pools) {
     let confirmed = 0;

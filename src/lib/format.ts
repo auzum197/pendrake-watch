@@ -419,6 +419,13 @@ export function zatToZecPlain(zat: bigint): string {
   return `${neg ? "-" : ""}${abs / 100_000_000n}${frac ? `.${frac}` : ""}`;
 }
 
+const CSV_SEND_TYPES = {
+  send: "sent",
+  shield: "shield",
+  sendToSelf: "send-to-self",
+  poolMove: "pool-move",
+};
+
 export function txsToCsv(txs: Tx[]): string {
   const header = "Block,Date,Type,Status,Amount (ZEC),Txid";
   const ordered = [...txs].sort((a, b) => {
@@ -432,7 +439,7 @@ export function txsToCsv(txs: Tx[]): string {
     return [
       tx.blockHeight ?? "",
       new Date(ms).toISOString(),
-      tx.kind,
+      tx.sendKind ? CSV_SEND_TYPES[tx.sendKind] : tx.kind,
       tx.status,
       zatToZecPlain(BigInt(tx.valueZat)),
       tx.txid,

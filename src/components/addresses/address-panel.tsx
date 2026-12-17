@@ -29,6 +29,7 @@ const POOL_TEXT: Record<Pool, string> = {
   sapling: "text-pool-sapling",
   ironwood: "text-pool-ironwood",
   transparent: "text-pool-transparent",
+  pqTransparent: "text-pool-pq-transparent",
 };
 
 function AddressLabel({

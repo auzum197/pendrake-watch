@@ -360,23 +360,6 @@
   }
 }
 
-.address-tabs-underline {
-  position: absolute;
-  bottom: -1px;
-  left: 0;
-  width: 1px;
-  height: 2px;
-  background: var(--foreground);
-  transform-origin: left;
-  transition: transform 240ms cubic-bezier(0.32, 0.72, 0, 1);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .address-tabs-underline {
-    transition: none;
-  }
-}
-
 .address-new-dialog {
   background: #0a0a0c;
   box-shadow:

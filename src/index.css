@@ -45,6 +45,7 @@
 	--pool-sapling: #ccd1d7;
 	--pool-ironwood: var(--brand);
 	--pool-transparent: #ffc75c;
+	--pool-pqTransparent: #ff9466;
 }
 
 @supports (color: color(display-p3 0 0 0)) {
@@ -69,6 +70,7 @@
 	--color-pool-sapling: var(--pool-sapling);
 	--color-pool-ironwood: var(--pool-ironwood);
 	--color-pool-transparent: var(--pool-transparent);
+	--color-pool-pq-transparent: var(--pool-pqTransparent);
 	--color-ink: #101012;
 	--color-ink-soft: #1a1a1c;
 	--color-ink-line: #2a2a2e;

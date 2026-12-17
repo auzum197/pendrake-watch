@@ -32,6 +32,8 @@ function RowDemo({
     valueZat: "73450000",
     netZat: kind === "received" ? "73450000" : "-73450000",
     status,
+    inputs: [],
+    counts: [],
     notes,
   };
   return (
@@ -56,7 +58,13 @@ const meta = {
     status: { control: "radio", options: ["confirmed", "pending"] },
     pools: {
       control: "check",
-      options: ["orchard", "sapling", "ironwood", "transparent"],
+      options: [
+        "orchard",
+        "sapling",
+        "ironwood",
+        "transparent",
+        "pqTransparent",
+      ],
     },
   },
 } satisfies Meta<typeof RowDemo>;
@@ -68,4 +76,7 @@ export const Received: Story = {};
 export const Sent: Story = { args: { kind: "sent", memo: false } };
 export const Pending: Story = { args: { status: "pending" } };
 export const TwoPools: Story = { args: { pools: ["orchard", "sapling"] } };
+export const BothTransparent: Story = {
+  args: { kind: "sent", memo: false, pools: ["transparent", "pqTransparent"] },
+};
 export const ReturnFlash: Story = { args: { flash: true } };

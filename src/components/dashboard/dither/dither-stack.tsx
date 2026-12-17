@@ -9,7 +9,7 @@ import {
 import { maskFor } from "@/components/ui/discreet-value/discreet-value";
 import { useMasked } from "@/lib/discreet";
 import type { BalancePoint } from "@/lib/format";
-import type { Pool } from "@/lib/ipc";
+import type { HeldPool } from "@/lib/ipc";
 import { animationsEnabled } from "@/lib/motion";
 import type { PoolSeries } from "@/lib/pools";
 import { cn } from "@/lib/utils";
@@ -123,7 +123,7 @@ function fillInk(ink: Rgb, brandHue: number): Rgb {
   });
 }
 
-function poolColor(pool: Pool): string {
+function poolColor(pool: HeldPool): string {
   return `var(--pool-${pool})`;
 }
 
@@ -172,7 +172,7 @@ function cssInk(element: Element, variable: string, fallback: Rgb): Rgb {
   return parseInk(value) ?? fallback;
 }
 
-function poolInk(element: Element, pool: Pool): Rgb {
+function poolInk(element: Element, pool: HeldPool): Rgb {
   return cssInk(element, `--pool-${pool}`, INK[pool]);
 }
 
@@ -291,7 +291,7 @@ function bandAt(
 
 type LoopState = {
   geometry: Geometry;
-  pools: Pool[];
+  pools: HeldPool[];
   variant: DitherVariant;
   sparkles: boolean;
   hover: Hover | null;
@@ -366,7 +366,7 @@ function startLoop(
   let inks: Rgb[] = [];
   let fills: Rgb[] = [];
   let lastGeometry: Geometry | null = null;
-  let lastPools: Pool[] | null = null;
+  let lastPools: HeldPool[] | null = null;
   let lastVariant: DitherVariant | null = null;
 
   const paintFill = (variant: DitherVariant) => {

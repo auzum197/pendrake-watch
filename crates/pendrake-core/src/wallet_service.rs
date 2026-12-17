@@ -23,11 +23,12 @@ use pendrake_ipc::{
     AddressKind, AddressPreview, AddressRevision, Balance, BatchPhase, BatchProgress, BatchSummary,
     BatchTiming, Call, CommitBreakdown, ExportUfvkArgs, GetTransactionArgs, ImportType,
     ImportUfvkArgs, Network, NewAddressArgs, Note, NoteDirection, NoteStatus, ParseUfvkArgs,
-    ParseUfvkResult, Pool, PoolBalance, PricePoint, PriceSpot, RemoveArgs, RescanArgs,
-    RestartSyncArgs, SelectWalletArgs, SetAddressLabelArgs, SetDiscreetArgs, SetFiatEnabledArgs,
-    SetIndexerArgs, SetNotificationsArgs, SetWalletLabelArgs, SyncEvent, SyncFault, SyncPhase,
-    SyncState, SyncStatus, Tx, TxKind, TxStatus, UfvkNetwork, UnlockArgs, VerifyPassphraseArgs,
-    ViewMode, WalletAddress, WalletNote, WalletState, WalletSummary,
+    ParseUfvkResult, Pool, PoolBalance, PoolCount, PricePoint, PriceSpot, RemoveArgs, RescanArgs,
+    RestartSyncArgs, SelectWalletArgs, SendKind, SetAddressLabelArgs, SetDiscreetArgs,
+    SetFiatEnabledArgs, SetIndexerArgs, SetNotificationsArgs, SetWalletLabelArgs, SyncEvent,
+    SyncFault, SyncPhase, SyncState, SyncStatus, Tx, TxInput, TxKind, TxStatus, UfvkNetwork,
+    UnlockArgs, VerifyPassphraseArgs, ViewMode, WalletAddress, WalletNote, WalletState,
+    WalletSummary,
 };
 use tokio::sync::broadcast::{self, error::RecvError};
 use tokio::sync::{Mutex, Notify, RwLock};
@@ -54,12 +55,13 @@ use ekdromos::wallet::keys::unified::{
 };
 use ekdromos::wallet::output::SpendStatus;
 use ekdromos::wallet::summary::data::{
-    Scope, TransactionKind, TransactionSummaries, TransactionSummary,
+    Scope, SendType, TransactionKind, TransactionSummaries, TransactionSummary, WalletPool,
 };
 use ekdromos::wallet::WalletSettings;
 use pepper_sync::keys::transparent::{encode_address, TransparentScope};
 use pepper_sync::wallet::{
     IronwoodNote, NoteInterface, OrchardNote, OutputInterface, SaplingNote, TransparentCoin,
+    WalletTransaction,
 };
 use zeroize::Zeroizing;
 use zip32::AccountId;
@@ -1142,10 +1144,49 @@ impl WalletService {
         let Some(client) = guard.as_ref() else { return };
 
         if let Ok(summaries) = client.transaction_summaries(true).await {
-            let spent_by = spent_value_by_tx(&summaries);
+            let spends = spends_by_tx(&summaries);
+            let wallet = client.wallet().read().await;
+            let mut counts: HashMap<TxId, Vec<PoolCount>> = wallet
+                .wallet_transactions
+                .values()
+                .map(|tx| (tx.txid(), pool_counts(tx)))
+                .collect();
+            let ironwood = wallet.note_summaries::<IronwoodNote>(true);
+            let orchard = wallet.note_summaries::<OrchardNote>(true);
+            let sapling = wallet.note_summaries::<SaplingNote>(true);
+            let change: HashSet<(TxId, Pool, u32)> = [
+                (Pool::Ironwood, &ironwood),
+                (Pool::Orchard, &orchard),
+                (Pool::Sapling, &sapling),
+            ]
+            .into_iter()
+            .flat_map(|(pool, notes)| {
+                notes
+                    .iter()
+                    .filter(|n| matches!(n.scope, Scope::Internal))
+                    .map(move |n| (n.txid, pool, n.output_index))
+            })
+            .chain(
+                wallet
+                    .coin_summaries(true)
+                    .iter()
+                    .filter(|c| matches!(c.scope, TransparentScope::Internal))
+                    .map(|c| (c.txid, Pool::Transparent, c.output_index)),
+            )
+            .collect();
+            drop(wallet);
             *w.txs.write().await = summaries
                 .iter()
-                .map(|s| map_tx(s, &spent_by, &client.chain_type()))
+                .map(|s| {
+                    let tx = map_tx(s, &spends, &client.chain_type());
+                    Tx {
+                        counts: counts.remove(&s.txid).unwrap_or_default(),
+                        notes: own_once(tx.notes, |pool, index| {
+                            change.contains(&(s.txid, pool, index))
+                        }),
+                        ..tx
+                    }
+                })
                 .collect();
         }
         let mut confirmed_total = None;
@@ -2500,12 +2541,20 @@ impl WalletService {
     async fn on_tx_discovered(&self, w: &LoadedWallet, txid: TxId) {
         // Fetch the summary and refreshed balance under one client lock. Funds
         // changed, so the cached balance is updated alongside.
-        let (summary, bal) = {
+        let (summary, counts, bal) = {
             let guard = w.client.lock().await;
             let Some(client) = guard.as_ref() else { return };
             let summary = client.transaction_summary(txid).await.ok().flatten();
+            let counts = client
+                .wallet()
+                .read()
+                .await
+                .wallet_transactions
+                .get(&txid)
+                .map(pool_counts)
+                .unwrap_or_default();
             let bal = client.account_balance(AccountId::ZERO).await.ok();
-            (summary, bal)
+            (summary, counts, bal)
         };
         if let Some(bal) = bal {
             *w.balance.write().await = Some(map_balance(&bal));
@@ -2514,14 +2563,20 @@ impl WalletService {
         // or the GUI's own refetch picks it up.
         let Some(summary) = summary else { return };
 
-        self.on_tx_summary(w, txid, &summary).await;
+        self.on_tx_summary(w, txid, &summary, counts).await;
     }
 
     /// Handle an already-fetched summary: kind detection, cache upsert, event
     /// broadcast, and the per-transaction toast. Split from `on_tx_discovered` so the
     /// field extraction and downstream wiring run without a live client (the caller
     /// owns fetching the summary and refreshing the balance).
-    async fn on_tx_summary(&self, w: &LoadedWallet, txid: TxId, summary: &TransactionSummary) {
+    async fn on_tx_summary(
+        &self,
+        w: &LoadedWallet,
+        txid: TxId,
+        summary: &TransactionSummary,
+        counts: Vec<PoolCount>,
+    ) {
         let txid = txid.to_string();
         let received = matches!(summary.kind, TransactionKind::Received);
         let kind = if received {
@@ -2542,6 +2597,7 @@ impl WalletService {
             // end of the round. Falls back to gained-only when the fee is unknown.
             let chain = chain_of(w.meta.read().await.network);
             let mut tx = map_tx(summary, &HashMap::new(), &chain);
+            tx.counts = counts;
             if let Some(delta) = summary.balance_delta() {
                 tx.net_zat = delta.to_string();
             }
@@ -2841,33 +2897,86 @@ fn pool_balance(confirmed: Option<Zatoshis>, total: Option<Zatoshis>) -> Option<
     }
 }
 
-/// Attribute every confirmed-spent received note (across all summaries) to the
-/// transaction that spent it, keyed by spending txid. `map_tx` subtracts a
-/// transaction's entry here from the value it gained to get the true net balance delta.
-fn spent_value_by_tx(summaries: &TransactionSummaries) -> HashMap<String, u64> {
-    let mut spent_by: HashMap<String, u64> = HashMap::new();
+/// What one transaction consumed of the Wallet's own outputs. `inputs` lists every
+/// output whose spend names the transaction, at any stage. `confirmed_zat` sums only
+/// the confirmed spends, which is what the net balance delta subtracts.
+#[derive(Default)]
+struct Spends {
+    inputs: Vec<TxInput>,
+    confirmed_zat: u64,
+}
+
+/// Attribute every spent received output (across all summaries) to the transaction
+/// that spent it, keyed by spending txid.
+fn spends_by_tx(summaries: &TransactionSummaries) -> HashMap<String, Spends> {
+    let mut spends: HashMap<String, Spends> = HashMap::new();
     for s in summaries.iter() {
-        let outputs = s
-            .ironwood_notes
+        let notes = [
+            (Pool::Ironwood, &s.ironwood_notes),
+            (Pool::Orchard, &s.orchard_notes),
+            (Pool::Sapling, &s.sapling_notes),
+        ]
+        .into_iter()
+        .flat_map(|(pool, notes)| {
+            notes
+                .iter()
+                .map(move |n| (pool, n.spend_status, n.value, n.output_index))
+        });
+        let coins = s
+            .transparent_coins
             .iter()
-            .map(|n| (n.spend_status, n.value))
-            .chain(s.orchard_notes.iter().map(|n| (n.spend_status, n.value)))
-            .chain(s.sapling_notes.iter().map(|n| (n.spend_status, n.value)))
-            .chain(
-                s.transparent_coins
-                    .iter()
-                    .map(|c| (c.spend_summary, c.value)),
-            );
-        for (status, value) in outputs {
-            if let SpendStatus::Spent(txid) = status {
-                *spent_by.entry(txid.to_string()).or_insert(0) += value;
+            .map(|c| (Pool::Transparent, c.spend_summary, c.value, c.output_index));
+        for (pool, status, value, output_index) in notes.chain(coins) {
+            let Some(spender) = spending_txid(status) else {
+                continue;
+            };
+            let spent = spends.entry(spender.to_string()).or_default();
+            spent.inputs.push(TxInput {
+                pool,
+                value_zat: value.to_string(),
+                txid: s.txid.to_string(),
+                output_index,
+            });
+            if matches!(status, SpendStatus::Spent(_)) {
+                spent.confirmed_zat += value;
             }
         }
     }
-    spent_by
+    spends
 }
 
-fn map_tx(s: &TransactionSummary, spent_by: &HashMap<String, u64>, chain: &ChainType) -> Tx {
+/// Count the inputs and outputs of the raw transaction in each Pool it touches.
+fn pool_counts(tx: &WalletTransaction) -> Vec<PoolCount> {
+    let raw = tx.transaction();
+    let (vin, vout) = raw
+        .transparent_bundle()
+        .map_or((0, 0), |b| (b.vin.len(), b.vout.len()));
+    let (pq_in, pq_out) = raw
+        .pq_parts()
+        .map_or((0, 0), |pq| (pq.inputs().len(), pq.outputs().len()));
+    let (spends, outputs) = raw.sapling_bundle().map_or((0, 0), |b| {
+        (b.shielded_spends().len(), b.shielded_outputs().len())
+    });
+    let orchard = raw.orchard_bundle().map_or(0, |b| b.actions().len());
+    let ironwood = raw.ironwood_bundle().map_or(0, |b| b.actions().len());
+    [
+        (Pool::Transparent, vin, vout),
+        (Pool::PqTransparent, pq_in, pq_out),
+        (Pool::Ironwood, ironwood, ironwood),
+        (Pool::Orchard, orchard, orchard),
+        (Pool::Sapling, spends, outputs),
+    ]
+    .into_iter()
+    .filter(|(_, inputs, outputs)| inputs + outputs > 0)
+    .map(|(pool, inputs, outputs)| PoolCount {
+        pool,
+        inputs: inputs as u32,
+        outputs: outputs as u32,
+    })
+    .collect()
+}
+
+fn map_tx(s: &TransactionSummary, spends: &HashMap<String, Spends>, chain: &ChainType) -> Tx {
     let confirmed = s.status.is_confirmed();
     // The net change to the wallet's balance: the value of the notes this transaction
     // creates for the wallet, minus the value of the notes it spends. Unlike `value`
@@ -2884,7 +2993,8 @@ fn map_tx(s: &TransactionSummary, spent_by: &HashMap<String, u64>, chain: &Chain
         .chain(s.sapling_notes.iter().map(|n| n.value))
         .chain(s.transparent_coins.iter().map(|c| c.value))
         .sum();
-    let lost = spent_by.get(&s.txid.to_string()).copied().unwrap_or(0);
+    let spent = spends.get(&s.txid.to_string());
+    let lost = spent.map_or(0, |spent| spent.confirmed_zat);
     let net = gained as i64 - lost as i64;
     Tx {
         txid: s.txid.to_string(),
@@ -2894,7 +3004,25 @@ fn map_tx(s: &TransactionSummary, spent_by: &HashMap<String, u64>, chain: &Chain
             TransactionKind::Received => TxKind::Received,
             TransactionKind::Sent(_) => TxKind::Sent,
         },
+        send_kind: match s.kind {
+            TransactionKind::Received => None,
+            TransactionKind::Sent(SendType::Send) => Some(SendKind::Send),
+            TransactionKind::Sent(SendType::Shield) => Some(SendKind::Shield),
+            TransactionKind::Sent(SendType::SendToSelf) => Some(SendKind::SendToSelf),
+            TransactionKind::Sent(SendType::PoolMove { .. }) => Some(SendKind::PoolMove),
+        },
+        moved_to: match s.kind {
+            TransactionKind::Sent(SendType::PoolMove { to }) => Some(match to {
+                WalletPool::Transparent => Pool::Transparent,
+                WalletPool::PqTransparent => Pool::PqTransparent,
+                WalletPool::Sapling => Pool::Sapling,
+                WalletPool::Orchard => Pool::Orchard,
+                WalletPool::Ironwood => Pool::Ironwood,
+            }),
+            _ => None,
+        },
         value_zat: s.value.to_string(),
+        fee_zat: s.fee.map(|fee| fee.to_string()),
         net_zat: net.to_string(),
         status: if confirmed {
             TxStatus::Confirmed
@@ -2903,6 +3031,8 @@ fn map_tx(s: &TransactionSummary, spent_by: &HashMap<String, u64>, chain: &Chain
         },
         notes: map_notes(s, chain),
         unrecognized: s.unrecognized.is_some(),
+        inputs: spent.map(|spent| spent.inputs.clone()).unwrap_or_default(),
+        counts: Vec::new(),
     }
 }
 
@@ -2982,7 +3112,7 @@ fn map_notes(s: &TransactionSummary, chain: &ChainType) -> Vec<Note> {
     }
     for c in &s.outgoing_pq_coins {
         notes.push(Note {
-            pool: Pool::Transparent,
+            pool: Pool::PqTransparent,
             direction: NoteDirection::Sent,
             output_index: c.output_index,
             value_zat: c.value.to_string(),
@@ -2992,6 +3122,35 @@ fn map_notes(s: &TransactionSummary, chain: &ChainType) -> Vec<Note> {
     }
 
     notes
+}
+
+/// A note to one of the Wallet's own addresses is listed two times, as Sent and as
+/// Received. Keep one entry. Change keeps the Received one, which has no recipient.
+/// Any other keeps the Sent one, which has the address the sender used. Such a note
+/// is change when it is on the internal key scope, or when the transaction also
+/// pays another party. Some wallets return change to an external address.
+fn own_once(notes: Vec<Note>, internal: impl Fn(Pool, u32) -> bool) -> Vec<Note> {
+    let twin = |n: &Note, direction| {
+        notes.iter().any(|o| {
+            o.direction == direction && o.pool == n.pool && o.output_index == n.output_index
+        })
+    };
+    let pays_other = notes
+        .iter()
+        .any(|n| n.direction == NoteDirection::Sent && !twin(n, NoteDirection::Received));
+    let change = |n: &Note| pays_other || internal(n.pool, n.output_index);
+    let keep: Vec<bool> = notes
+        .iter()
+        .map(|n| match n.direction {
+            NoteDirection::Sent => !(twin(n, NoteDirection::Received) && change(n)),
+            NoteDirection::Received => !twin(n, NoteDirection::Sent) || change(n),
+        })
+        .collect();
+    notes
+        .into_iter()
+        .zip(keep)
+        .filter_map(|(note, keep)| keep.then_some(note))
+        .collect()
 }
 
 /// The transaction that consumes a note, across every stage of a spend (proposed,
@@ -3300,6 +3459,7 @@ mod tests {
                 &w,
                 id,
                 &summary_at(0x11, TransactionKind::Received, 42_000_000, 120),
+                Vec::new(),
             )
             .await;
 
@@ -3340,6 +3500,7 @@ mod tests {
                 &w,
                 txid(0x22),
                 &summary_at(0x22, TransactionKind::Sent(SendType::Send), 7_000_000, 120),
+                Vec::new(),
             )
             .await;
 
@@ -3367,6 +3528,7 @@ mod tests {
                 &w,
                 id,
                 &summary_at(0x33, TransactionKind::Received, 42_000_000, 50),
+                Vec::new(),
             )
             .await;
 
@@ -4295,7 +4457,7 @@ mod tests {
         }
     }
 
-    fn net_of(s: &TransactionSummary, spent_by: &HashMap<String, u64>) -> i64 {
+    fn net_of(s: &TransactionSummary, spent_by: &HashMap<String, Spends>) -> i64 {
         map_tx(s, spent_by, &ChainType::Mainnet)
             .net_zat
             .parse()
@@ -4344,7 +4506,134 @@ mod tests {
         let notes = map_tx(&s, &HashMap::new(), &ChainType::Mainnet).notes;
         assert_eq!(notes.len(), 1);
         assert_eq!(notes[0].value_zat, "5");
+        assert_eq!(notes[0].pool, Pool::PqTransparent);
         assert!(notes[0].recipient.as_ref().unwrap().starts_with("tu1"));
+    }
+
+    fn own_note(direction: NoteDirection, output_index: u32) -> Note {
+        Note {
+            pool: Pool::Orchard,
+            direction,
+            output_index,
+            value_zat: "1".into(),
+            memo: None,
+            recipient: (direction == NoteDirection::Sent).then(|| "u1".to_owned()),
+        }
+    }
+
+    fn kept(notes: Vec<Note>, internal: u32) -> Vec<(NoteDirection, u32)> {
+        own_once(notes, |_, index| index == internal)
+            .iter()
+            .map(|n| (n.direction, n.output_index))
+            .collect()
+    }
+
+    #[test]
+    fn own_once_keeps_the_address_of_an_external_note_when_nothing_is_paid_out() {
+        let notes = vec![
+            own_note(NoteDirection::Received, 0),
+            own_note(NoteDirection::Received, 1),
+            own_note(NoteDirection::Sent, 0),
+            own_note(NoteDirection::Sent, 1),
+        ];
+
+        assert_eq!(
+            kept(notes, 0),
+            vec![(NoteDirection::Received, 0), (NoteDirection::Sent, 1)]
+        );
+    }
+
+    #[test]
+    fn own_once_calls_every_own_note_change_when_another_party_is_paid() {
+        let notes = vec![
+            own_note(NoteDirection::Received, 1),
+            own_note(NoteDirection::Sent, 1),
+            own_note(NoteDirection::Sent, 2),
+        ];
+
+        assert_eq!(
+            kept(notes, 0),
+            vec![(NoteDirection::Received, 1), (NoteDirection::Sent, 2)]
+        );
+    }
+
+    #[test]
+    fn map_tx_lists_the_notes_a_transaction_consumed_at_any_spend_stage() {
+        let a = summary(
+            0xAA,
+            TransactionKind::Received,
+            150,
+            vec![
+                (100, SpendStatus::Spent(txid(0xBB))),
+                (50, SpendStatus::MempoolSpent(txid(0xCC))),
+            ],
+        );
+        let b = summary(0xBB, TransactionKind::Sent(SendType::Send), 100, vec![]);
+        let c = summary(0xCC, TransactionKind::Sent(SendType::Send), 50, vec![]);
+        let history = TransactionSummaries::new(vec![a, b, c]);
+        let spends = spends_by_tx(&history);
+        let txs: Vec<Tx> = history
+            .iter()
+            .map(|s| map_tx(s, &spends, &ChainType::Mainnet))
+            .collect();
+
+        assert!(txs[0].inputs.is_empty());
+        assert_eq!(
+            txs[1].inputs,
+            vec![TxInput {
+                pool: Pool::Orchard,
+                value_zat: "100".into(),
+                txid: txid(0xAA).to_string(),
+                output_index: 0,
+            }]
+        );
+        assert_eq!(txs[1].net_zat, "-100");
+        assert_eq!(txs[2].inputs[0].value_zat, "50");
+        assert_eq!(txs[2].inputs[0].output_index, 1);
+        assert_eq!(txs[2].net_zat, "0");
+    }
+
+    #[test]
+    fn map_tx_carries_the_send_kind_the_moved_to_pool_and_the_fee() {
+        let none = HashMap::new();
+
+        let received = map_tx(
+            &summary(0xA1, TransactionKind::Received, 100, vec![]),
+            &none,
+            &ChainType::Mainnet,
+        );
+        assert_eq!(received.kind, TxKind::Received);
+        assert_eq!(received.send_kind, None);
+        assert_eq!(received.fee_zat, None);
+
+        for (send_type, send_kind) in [
+            (SendType::Send, SendKind::Send),
+            (SendType::Shield, SendKind::Shield),
+            (SendType::SendToSelf, SendKind::SendToSelf),
+        ] {
+            let tx = map_tx(
+                &summary(0xA2, TransactionKind::Sent(send_type), 100, vec![]),
+                &none,
+                &ChainType::Mainnet,
+            );
+            assert_eq!(tx.kind, TxKind::Sent);
+            assert_eq!(tx.send_kind, Some(send_kind));
+            assert_eq!(tx.moved_to, None);
+        }
+
+        let mut moved = summary(
+            0xA3,
+            TransactionKind::Sent(SendType::PoolMove {
+                to: WalletPool::Ironwood,
+            }),
+            100,
+            vec![],
+        );
+        moved.fee = Some(10_000);
+        let tx = map_tx(&moved, &none, &ChainType::Mainnet);
+        assert_eq!(tx.send_kind, Some(SendKind::PoolMove));
+        assert_eq!(tx.moved_to, Some(Pool::Ironwood));
+        assert_eq!(tx.fee_zat.as_deref(), Some("10000"));
     }
 
     // The invariant the balance chart leans on: summed over the whole history, each
@@ -4369,7 +4658,7 @@ mod tests {
         );
         let history = TransactionSummaries::new(vec![a, b]);
 
-        let spent_by = spent_value_by_tx(&history);
+        let spent_by = spends_by_tx(&history);
         let total: i64 = history.iter().map(|s| net_of(s, &spent_by)).sum();
         assert_eq!(total, 30);
     }
@@ -4405,7 +4694,7 @@ mod tests {
             vec![(30, SpendStatus::Unspent)],
         );
         let history = TransactionSummaries::new(vec![funding, send.clone()]);
-        let spent_by = spent_value_by_tx(&history);
+        let spent_by = spends_by_tx(&history);
         assert_eq!(net_of(&send, &spent_by), 30 - 100);
     }
 
