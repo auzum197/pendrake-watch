@@ -426,17 +426,6 @@
   backdrop-filter: blur(4px);
 }
 
-.address-new-swap {
-  transition:
-    opacity 160ms var(--ease-out-soft),
-    filter 160ms var(--ease-out-soft);
-
-  @starting-style {
-    opacity: 0;
-    filter: blur(3px);
-  }
-}
-
 .address-new-field {
   border-color: transparent;
   background: #050506;

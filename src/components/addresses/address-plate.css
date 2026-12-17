@@ -42,14 +42,3 @@
   font-weight: 500;
   color: #5d5d66;
 }
-
-/* A preview mostly answers in a millisecond, so the loader waits before it shows. */
-.address-plate-loading {
-  animation: address-plate-loading 160ms var(--ease-out-soft) 120ms both;
-}
-
-@keyframes address-plate-loading {
-  from {
-    opacity: 0;
-  }
-}

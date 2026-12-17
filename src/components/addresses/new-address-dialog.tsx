@@ -29,6 +29,7 @@ import type {
   NewAddress,
 } from "@/lib/ipc";
 import { AddressPlate } from "./address-plate";
+import { Crossfade } from "./crossfade";
 import { KIND_LABEL } from "./address-text";
 
 export function NewAddressButton({ onClick }: { onClick: () => void }) {
@@ -174,45 +175,31 @@ export function NewAddressDialog({
             New address
           </AlertDialogTitle>
 
-          <AddressPlate blank={!next}>
-            <output
-              key={next ?? "blank"}
-              aria-label="Address preview"
-              className="address-new-swap"
-            >
-              {next ? (
-                <span className="font-mono text-base">
-                  <Engraving address={next} />
-                </span>
-              ) : previewing ? (
-                <Mirage
-                  size={40}
-                  label="Loading the address"
-                  className="address-plate-loading"
-                />
-              ) : (
-                preview && "Not supported for this wallet"
-              )}
-            </output>
-          </AddressPlate>
-
-          <div className="flex flex-col gap-2">
-            <Label htmlFor={labelId}>Label</Label>
-            <Input
-              id={labelId}
-              value={label}
-              autoFocus
-              className="address-new-field"
-              onChange={(e) => setLabel(e.target.value)}
-            />
-          </div>
-
           <Segmented
             tone="neutral"
             value={kind}
             onChange={pickKind}
             options={KINDS}
           />
+
+          <AddressPlate blank={!next}>
+            <output aria-label="Address preview">
+              <Crossfade
+                id={next ?? (previewing ? "loading" : "blank")}
+                late={!next && previewing}
+              >
+                {next ? (
+                  <span className="font-mono text-base">
+                    <Engraving address={next} />
+                  </span>
+                ) : previewing ? (
+                  <Mirage size={40} label="Loading the address" />
+                ) : (
+                  preview && "Not supported for this wallet"
+                )}
+              </Crossfade>
+            </output>
+          </AddressPlate>
 
           <div className="flex h-9 items-center justify-between">
             <Label htmlFor={formatId}>Format</Label>
@@ -234,6 +221,17 @@ export function NewAddressDialog({
                 ))}
               </SelectContent>
             </Select>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <Label htmlFor={labelId}>Label</Label>
+            <Input
+              id={labelId}
+              value={label}
+              autoFocus
+              className="address-new-field"
+              onChange={(e) => setLabel(e.target.value)}
+            />
           </div>
 
           <AlertDialogFooter>
