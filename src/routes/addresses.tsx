@@ -127,9 +127,6 @@ export function AddressesPage() {
         initialKind={kind}
         preview={preview}
         previewing={previewing}
-        onImport={() =>
-          void navigate({ to: "/onboarding", search: { mode: "add" } })
-        }
         onOpenChange={setCreating}
         onCreate={create}
       />

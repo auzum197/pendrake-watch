@@ -423,6 +423,11 @@
   scale: 0.98;
 }
 
+.address-choice:disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
 .address-choice:focus-visible {
   outline: 2px solid var(--color-brand);
   outline-offset: 2px;

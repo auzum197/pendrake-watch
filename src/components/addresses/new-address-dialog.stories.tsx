@@ -15,7 +15,6 @@ const meta = {
     },
     previewing: false,
     onOpenChange: fn(),
-    onImport: fn(),
     onCreate: fn(async () => {}),
   },
 } satisfies Meta<typeof NewAddressDialog>;
@@ -56,11 +55,10 @@ export const WhyNotPostQuantum: Story = {
   },
 };
 
-export const ImportInstead: Story = {
+export const ImportDisabled: Story = {
   args: { initialKind: "transparent" },
-  play: async ({ args }) => {
-    await userEvent.click(await button(/^Import post-quantum/));
-    await expect(args.onImport).toHaveBeenCalled();
+  play: async () => {
+    await expect(await button(/^Import post-quantum/)).toBeDisabled();
   },
 };
 
