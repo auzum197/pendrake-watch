@@ -185,6 +185,12 @@ describe("splitAddress", () => {
     expect(tail).toBe("stuvwx");
   });
 
+  it("keeps the human-readable part for Revision 2 unified addresses", () => {
+    expect(splitAddress("zu1qqqqqqqqqqwwwwww").prefix).toBe("zu1");
+    expect(splitAddress("tu1qqqqqqqqqqwwwwww").prefix).toBe("tu1");
+    expect(splitAddress("tutest1qqqqqqqqqwwwwww").prefix).toBe("tutest1");
+  });
+
   it("keeps the human-readable part for Sapling addresses", () => {
     expect(splitAddress("zs1qqqqqqqqqqwwwwww").prefix).toBe("zs1");
   });

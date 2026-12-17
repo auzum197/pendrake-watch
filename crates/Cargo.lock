@@ -704,7 +704,7 @@ dependencies = [
 [[package]]
 name = "chain-router"
 version = "0.1.0"
-source = "git+https://github.com/auzum197/zingolib?rev=8427bf218cd7bef1f6fffd75078c28a86c958598#8427bf218cd7bef1f6fffd75078c28a86c958598"
+source = "git+https://github.com/auzum197/zingolib?rev=ceb29bfe09e58b96abec4d0dd30a593f47a183e6#ceb29bfe09e58b96abec4d0dd30a593f47a183e6"
 dependencies = [
  "futures",
  "incrementalmerkletree",
@@ -1118,7 +1118,7 @@ checksum = "91622ff5e7162018101f2fea40d6ebf4a78bbe5a49736a2020649edf9693679e"
 [[package]]
 name = "ekdromos"
 version = "5.0.0"
-source = "git+https://github.com/auzum197/zingolib?rev=8427bf218cd7bef1f6fffd75078c28a86c958598#8427bf218cd7bef1f6fffd75078c28a86c958598"
+source = "git+https://github.com/auzum197/zingolib?rev=ceb29bfe09e58b96abec4d0dd30a593f47a183e6#ceb29bfe09e58b96abec4d0dd30a593f47a183e6"
 dependencies = [
  "bech32",
  "bip0039",
@@ -1165,7 +1165,7 @@ dependencies = [
 [[package]]
 name = "ekdromos-common"
 version = "0.1.0"
-source = "git+https://github.com/auzum197/zingolib?rev=8427bf218cd7bef1f6fffd75078c28a86c958598#8427bf218cd7bef1f6fffd75078c28a86c958598"
+source = "git+https://github.com/auzum197/zingolib?rev=ceb29bfe09e58b96abec4d0dd30a593f47a183e6#ceb29bfe09e58b96abec4d0dd30a593f47a183e6"
 dependencies = [
  "bip0039",
  "bip32",
@@ -1194,7 +1194,7 @@ dependencies = [
 [[package]]
 name = "ekdromos-persistence"
 version = "0.1.0"
-source = "git+https://github.com/auzum197/zingolib?rev=8427bf218cd7bef1f6fffd75078c28a86c958598#8427bf218cd7bef1f6fffd75078c28a86c958598"
+source = "git+https://github.com/auzum197/zingolib?rev=ceb29bfe09e58b96abec4d0dd30a593f47a183e6#ceb29bfe09e58b96abec4d0dd30a593f47a183e6"
 dependencies = [
  "argon2",
  "bip0039",
@@ -2141,7 +2141,7 @@ dependencies = [
 [[package]]
 name = "lightwallet-grpc-client"
 version = "5.0.1"
-source = "git+https://github.com/auzum197/zingolib?rev=8427bf218cd7bef1f6fffd75078c28a86c958598#8427bf218cd7bef1f6fffd75078c28a86c958598"
+source = "git+https://github.com/auzum197/zingolib?rev=ceb29bfe09e58b96abec4d0dd30a593f47a183e6#ceb29bfe09e58b96abec4d0dd30a593f47a183e6"
 dependencies = [
  "chain-router",
  "futures",
@@ -2591,7 +2591,7 @@ dependencies = [
 [[package]]
 name = "pepper-sync"
 version = "0.6.0"
-source = "git+https://github.com/auzum197/zingolib?rev=8427bf218cd7bef1f6fffd75078c28a86c958598#8427bf218cd7bef1f6fffd75078c28a86c958598"
+source = "git+https://github.com/auzum197/zingolib?rev=ceb29bfe09e58b96abec4d0dd30a593f47a183e6#ceb29bfe09e58b96abec4d0dd30a593f47a183e6"
 dependencies = [
  "bip32",
  "chain-router",

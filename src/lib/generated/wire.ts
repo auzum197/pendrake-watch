@@ -2,12 +2,24 @@
 
 export type AddressKind = "unified" | "transparent";
 
+/**
+ * The address that [`Call::NewAddress`] would return next, in each encoding. A
+ * field is absent when the Wallet's key has no such receiver.
+ */
+export type AddressPreview = { r0?: string, r2?: string, transparent?: string, tex?: string, };
+
 export type AddressReceiver = { pool: Pool, received: number, 
 /**
  * The height from which the Pool takes no new value, on a chain that has one:
  * NU8 for Sapling (ZIP 219).
  */
 closesAt?: number, };
+
+/**
+ * The ZIP 316 encoding of a unified address: `zu1` at Revision 2, `u1` at
+ * Revision 0 for a sender that cannot read the newer one. The receivers are the same.
+ */
+export type AddressRevision = "r0" | "r2";
 
 export type Balance = { orchard?: PoolBalance, sapling?: PoolBalance, transparent?: PoolBalance, ironwood?: PoolBalance, };
 

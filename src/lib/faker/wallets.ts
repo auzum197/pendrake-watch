@@ -160,10 +160,10 @@ function amount(r: Rng, typical: number): number {
 function unifiedAddress(r: Rng, network: Network): string {
   const hrp =
     network === "regtest"
-      ? "uregtest1"
+      ? "zuregtest1"
       : network === "testnet"
-        ? "utest1"
-        : "u1";
+        ? "zutest1"
+        : "zu1";
   return hrp + r.chars(BECH32, 139);
 }
 
@@ -583,6 +583,11 @@ export function madeAddress(
     firstReceived: null,
     txids: [],
   };
+}
+
+export function revision0Address(address: string): string {
+  const [hrp] = address.split("1");
+  return `${hrp.slice(1)}1${rng(hashSeed(address)).chars(BECH32, 139)}`;
 }
 
 export function texAddress(address: string, network: Network): string {

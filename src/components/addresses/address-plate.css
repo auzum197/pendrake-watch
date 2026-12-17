@@ -1,0 +1,48 @@
+.address-plate-stage {
+  position: relative;
+  height: 4.5rem;
+  perspective: 620px;
+}
+
+.address-plate {
+  position: relative;
+  height: 100%;
+  transform-style: preserve-3d;
+}
+
+.address-plate > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.address-plate-shadow {
+  position: absolute;
+  inset: 0.75rem 0.5rem -0.75rem;
+  border-radius: 0.75rem;
+  background: rgb(0 0 0 / 0.75);
+  filter: blur(14px);
+  transform: translateZ(-34px);
+}
+
+.address-plate-face {
+  position: absolute;
+  inset: 0 2rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #26262b;
+  text-align: center;
+  text-shadow: 0 1px 0 rgb(255 255 255 / 0.7);
+}
+
+.address-plate[data-blank="true"] .address-plate-face {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #5d5d66;
+}
+
+.address-plate .mirage {
+  color: #26262b;
+}

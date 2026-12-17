@@ -1,5 +1,33 @@
 # Pendrake Watch — Update log
 
+## 2026-12-16: Revision 2 unified addresses
+
+Pendrake moved to the ekdromos release that makes ZIP 316 Revision 2 the default for unified addresses and keeps the revision of each address in the wallet file. A new shielded address starts with `zu1`. An address made earlier keeps the `u1` form that its sender got. The receivers are the same in both forms, so a payment to either one arrives. The unified addresses of recipients in a transaction have the new form.
+
+The wallet file layout is now 43. Layouts 41 and 42 are still read, but an earlier Pendrake cannot open a file that this version has written.
+
+A sender without support for Revision 2 cannot read the new form, so the New address dialog has a choice between Revision 2, the default, and Revision 0. It replaces the locked Orchard and Sapling switches.
+
+The dialog also shows the shortened address before it is made. `preview_address` derives it in the daemon and changes nothing in the Wallet.
+
+A payment to a post-quantum address is a separate list in ekdromos now. The transaction page shows it as a transparent output with its `tu1` address, as before.
+
+The dialog shows that address engraved on a metal plate, which turns a little toward the pointer, and the formats of each kind are in one menu. A full viewing key cannot derive a post-quantum receiver, so Transparent first offers two ways on: import a post-quantum address, which opens the onboarding, or use a legacy one. A help icon says why. The accept of a legacy address lasts until the dialog closes.
+
+---
+
+## 2026-12-16: deep blue buttons
+
+Every primary button is now a deep blue key, with the shading of the pearl key in the address panel: a gradient, a lighter edge and a dark line below that shortens on a press. Copy address keeps the pearl, since it confirms nothing. White text on it has an APCA contrast of Lc 90 or more, where the light blue gave Lc 53.
+
+---
+
+## 2026-12-16: caution sign on transparent addresses
+
+Every transparent address now carries the caution sign in the Addresses list, with a tooltip that says it is a legacy address and not post-quantum secure. The line in the address panel uses the same sign. A row with a caution sign, Sapling ones included, is dimmed until the pointer is on it or it is open.
+
+---
+
 ## 2026-12-16: sync errors on discarded nullifiers and stale commitments
 
 A Wallet could stop with `action commitment: expected 32 bytes, found 0`. ekdromos discards the nullifiers of some scanned ranges and asks the Indexer for them again later. That answer carries the nullifier of each action and nothing else, and ekdromos read it as a full compact block. The new ekdromos release reads nullifiers on their own, so the sync goes on.

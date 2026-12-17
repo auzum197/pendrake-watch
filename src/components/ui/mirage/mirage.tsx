@@ -4,10 +4,12 @@ import "./mirage.css";
 export function Mirage({
   size = 24,
   speed = 2.5,
+  label = "Syncing",
   className,
 }: {
   size?: number;
   speed?: number;
+  label?: string;
   className?: string;
 }) {
   const filterId = useId();
@@ -16,7 +18,7 @@ export function Mirage({
     <svg
       className={`mirage ${className ?? ""}`}
       role="status"
-      aria-label="Syncing"
+      aria-label={label}
       width={size}
       height={dot}
       viewBox={`0 0 ${size} ${dot}`}

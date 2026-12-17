@@ -12,8 +12,10 @@ import { appToast } from "@/components/app/app-toast/app-toast";
 import { reloadWalletData, useWalletData } from "@/hooks/use-wallet-data";
 import {
   newAddress,
+  previewAddress,
   setAddressLabel,
   type AddressKind,
+  type AddressPreview,
   type NewAddress,
   type WalletAddress,
 } from "@/lib/ipc";
@@ -29,6 +31,8 @@ export function AddressesPage() {
   const kind = search.kind ?? "unified";
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [creating, setCreating] = useState(false);
+  const [preview, setPreview] = useState<AddressPreview | null>(null);
+  const [previewing, setPreviewing] = useState(false);
 
   const listed = addresses.filter((a) => a.kind === kind);
   const selected = listed.find((a) => a.id === search.address) ?? null;
@@ -46,6 +50,18 @@ export function AddressesPage() {
 
   function select(address: WalletAddress) {
     show(kind, selected?.id === address.id ? undefined : address.id);
+  }
+
+  async function startCreating() {
+    setPreview(null);
+    setPreviewing(true);
+    setCreating(true);
+    try {
+      setPreview(await previewAddress());
+    } catch (e) {
+      appToast.error("Couldn't preview the address", String(e));
+    }
+    setPreviewing(false);
   }
 
   async function create(spec: NewAddress) {
@@ -76,7 +92,7 @@ export function AddressesPage() {
         <div className="flex flex-col gap-4">
           <div className="relative">
             <AddressTabs kind={kind} onChange={(next) => show(next)} />
-            <NewAddressButton onClick={() => setCreating(true)} />
+            <NewAddressButton onClick={() => void startCreating()} />
           </div>
           <AddressList
             kind={kind}
@@ -109,6 +125,11 @@ export function AddressesPage() {
       <NewAddressDialog
         open={creating}
         initialKind={kind}
+        preview={preview}
+        previewing={previewing}
+        onImport={() =>
+          void navigate({ to: "/onboarding", search: { mode: "add" } })
+        }
         onOpenChange={setCreating}
         onCreate={create}
       />

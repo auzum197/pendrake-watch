@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type {
   SyncEvent,
+  AddressPreview,
   Tx,
   WalletAddress,
   WalletState,
@@ -180,6 +181,7 @@ describe("FakeDaemon addresses", () => {
   const spec = {
     kind: "unified",
     tex: false,
+    revision: "r2",
     label: "",
   };
 
@@ -193,6 +195,20 @@ describe("FakeDaemon addresses", () => {
     expect(made.receivers.map((r) => r.pool)).toEqual(["orchard"]);
     expect(made.label).toBe("Rent");
     expect(list(daemon)).toHaveLength(before + 1);
+  });
+
+  it("previews the address it makes, in each revision", () => {
+    const { daemon } = boot();
+    const before = list(daemon).length;
+    const preview = daemon.call("preview_address", {}) as AddressPreview;
+    expect(list(daemon)).toHaveLength(before);
+    const made = daemon.call("new_address", {
+      ...spec,
+      revision: "r0",
+    }) as WalletAddress;
+    expect(made.address).toBe(preview.r0);
+    expect(made.address.startsWith("u")).toBe(true);
+    expect(preview.r2?.startsWith("zu")).toBe(true);
   });
 
   it("names the unpaid transparent address in place of a new one", () => {

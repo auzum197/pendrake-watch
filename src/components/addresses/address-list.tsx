@@ -3,7 +3,7 @@ import { DiscreetValue } from "@/components/ui/discreet-value/discreet-value";
 import { useMasked } from "@/lib/discreet";
 import type { AddressKind, WalletAddress } from "@/lib/ipc";
 import { AddressCell, ReceivedDate } from "./address-text";
-import { SaplingMark } from "./sapling-mark";
+import { CautionMark, LEGACY_MESSAGE, SaplingMark } from "./caution-mark";
 
 export function AddressList({
   kind,
@@ -42,6 +42,10 @@ export function AddressList({
             key={entry.id}
             data-on={selected === entry.id}
             data-masked={masked}
+            data-caution={
+              !unified ||
+              (!masked && entry.receivers.some((r) => r.closesAt !== undefined))
+            }
             className={`address-row ${cols} h-12 border-b border-border`}
           >
             <button
@@ -56,12 +60,18 @@ export function AddressList({
             </span>
             <span
               data-panel-anchor={unified ? undefined : ""}
-              className="flex min-w-0 justify-self-start"
+              className="flex min-w-0 items-center gap-1.5 justify-self-start"
             >
               <AddressCell
                 address={entry.address}
                 label={entry.label ?? undefined}
               />
+              {!unified && (
+                <CautionMark
+                  message={LEGACY_MESSAGE}
+                  onClick={() => onSelect(entry)}
+                />
+              )}
             </span>
             {unified && (
               <span

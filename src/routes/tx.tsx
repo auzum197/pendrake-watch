@@ -294,7 +294,7 @@ function NoteCard({ note }: { note: Note }) {
   );
 }
 
-// The recipient address, with its encoding prefix (the "u1" / "zs" human-readable
+// The recipient address, with its encoding prefix (the "zu1" / "zs" human-readable
 // part) set apart from the clipped data body so the eye lands on the part that
 // distinguishes one address from another.
 function Address({ value }: { value: string }) {

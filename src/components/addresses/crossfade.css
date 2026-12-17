@@ -1,0 +1,41 @@
+.crossfade {
+  display: grid;
+  place-items: center;
+}
+
+.crossfade > * {
+  grid-area: 1 / 1;
+  transition:
+    opacity 220ms var(--ease-out-soft),
+    filter 220ms var(--ease-out-soft),
+    scale 220ms var(--ease-out-soft);
+
+  @starting-style {
+    opacity: 0;
+    filter: blur(4px);
+    scale: 0.96;
+  }
+}
+
+.crossfade > [data-late="true"] {
+  transition-delay: 120ms;
+}
+
+.crossfade > [data-leaving] {
+  opacity: 0;
+  filter: blur(4px);
+  scale: 0.96;
+  transition-delay: 0ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .crossfade > * {
+    filter: none;
+    scale: 1;
+
+    @starting-style {
+      filter: none;
+      scale: 1;
+    }
+  }
+}

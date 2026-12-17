@@ -33,6 +33,7 @@ import {
   generateEvents,
   ledgerAt,
   madeAddress,
+  revision0Address,
   texAddress,
   txidOf,
   type Ledger,
@@ -56,7 +57,7 @@ type FakeWallet = {
   events: TxEvent[];
   ledger: Ledger;
   made: WalletAddress[];
-  named: Record<string, { label?: string; tex?: boolean }>;
+  named: Record<string, { label?: string; tex?: boolean; revision0?: boolean }>;
   sync: SyncStatus;
   scan: Scan | null;
 };
@@ -483,30 +484,27 @@ export class FakeDaemon {
         return this.fiatEnabled ? this.history : [];
       case "get_addresses":
         return this.addresses(this.open());
+      case "preview_address": {
+        const w = this.open();
+        const unified = this.nextAddress(w, "unified").address;
+        const transparent = this.nextAddress(w, "transparent").address;
+        return {
+          r0: revision0Address(unified),
+          r2: unified,
+          transparent,
+          tex: texAddress(transparent, w.spec.persona.network),
+        };
+      }
       case "new_address": {
         const w = this.open();
         const kind =
           str(args, "kind") === "transparent" ? "transparent" : "unified";
-        const all = this.addresses(w).filter((a) => a.kind === kind);
-        const newest = all[all.length - 1];
-        const reuse =
-          kind === "transparent" && newest && newest.firstReceived === null;
-        const pools: Pool[] = [
-          kind === "transparent" ? "transparent" : "orchard",
-        ];
-        const target = reuse
-          ? newest
-          : madeAddress(
-              w.spec.persona.network,
-              kind,
-              pools,
-              all.length,
-              w.spec.persona.seed,
-            );
-        if (!reuse) w.made.push(target);
+        const target = this.nextAddress(w, kind);
+        if (!this.rows(w).includes(target)) w.made.push(target);
         w.named[target.id] = {
           label: str(args, "label").trim() || undefined,
           tex: kind === "transparent" && bool(args, "tex"),
+          revision0: kind === "unified" && str(args, "revision") === "r0",
         };
         const made = this.addresses(w).find((a) => a.id === target.id);
         if (!made) throw "the new address is not in the Wallet";
@@ -723,8 +721,25 @@ export class FakeDaemon {
     return w;
   }
 
+  private rows(w: FakeWallet): WalletAddress[] {
+    return [...w.ledger.addresses, ...w.made];
+  }
+
+  private nextAddress(
+    w: FakeWallet,
+    kind: WalletAddress["kind"],
+  ): WalletAddress {
+    const all = this.rows(w).filter((a) => a.kind === kind);
+    const newest = all[all.length - 1];
+    if (kind === "transparent" && newest && newest.firstReceived === null)
+      return newest;
+    const pool: Pool = kind === "transparent" ? "transparent" : "orchard";
+    const { network, seed } = w.spec.persona;
+    return madeAddress(network, kind, [pool], all.length, seed);
+  }
+
   private addresses(w: FakeWallet): WalletAddress[] {
-    return [...w.ledger.addresses, ...w.made].map((address) => {
+    return this.rows(w).map((address) => {
       const named = w.named[address.id];
       return {
         ...address,
@@ -732,7 +747,9 @@ export class FakeDaemon {
         tex: named?.tex ?? false,
         address: named?.tex
           ? texAddress(address.address, w.spec.persona.network)
-          : address.address,
+          : named?.revision0
+            ? revision0Address(address.address)
+            : address.address,
       };
     });
   }

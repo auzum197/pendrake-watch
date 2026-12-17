@@ -1,3 +1,4 @@
+import { keyClass } from "@/components/ui/button/button";
 import {
   Fragment,
   useEffect,
@@ -247,7 +248,7 @@ function PrimaryButton({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="h-12 w-full rounded-full bg-brand text-sm font-semibold text-brand-foreground transition-[background-color,color,transform] duration-150 ease-out-soft hover:bg-brand/90 active:scale-[0.98] disabled:bg-white/10 disabled:text-white/40"
+      className={`${keyClass} h-12 w-full rounded-full text-sm font-semibold transition-transform duration-150 ease-out-soft active:scale-[0.98] disabled:border-transparent disabled:bg-white/10 disabled:bg-none disabled:text-white/40 disabled:shadow-none`}
     >
       {children}
     </button>

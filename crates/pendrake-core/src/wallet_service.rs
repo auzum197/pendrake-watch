@@ -20,14 +20,14 @@ use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, Result};
 use pendrake_ipc::{
-    AddressKind, Balance, BatchPhase, BatchProgress, BatchSummary, BatchTiming, Call,
-    CommitBreakdown, ExportUfvkArgs, GetTransactionArgs, ImportType, ImportUfvkArgs, Network,
-    NewAddressArgs, Note, NoteDirection, NoteStatus, ParseUfvkArgs, ParseUfvkResult, Pool,
-    PoolBalance, PricePoint, PriceSpot, RemoveArgs, RescanArgs, RestartSyncArgs, SelectWalletArgs,
-    SetAddressLabelArgs, SetDiscreetArgs, SetFiatEnabledArgs, SetIndexerArgs, SetNotificationsArgs,
-    SetWalletLabelArgs, SyncEvent, SyncFault, SyncPhase, SyncState, SyncStatus, Tx, TxKind,
-    TxStatus, UfvkNetwork, UnlockArgs, VerifyPassphraseArgs, ViewMode, WalletAddress, WalletNote,
-    WalletState, WalletSummary,
+    AddressKind, AddressPreview, AddressRevision, Balance, BatchPhase, BatchProgress, BatchSummary,
+    BatchTiming, Call, CommitBreakdown, ExportUfvkArgs, GetTransactionArgs, ImportType,
+    ImportUfvkArgs, Network, NewAddressArgs, Note, NoteDirection, NoteStatus, ParseUfvkArgs,
+    ParseUfvkResult, Pool, PoolBalance, PricePoint, PriceSpot, RemoveArgs, RescanArgs,
+    RestartSyncArgs, SelectWalletArgs, SetAddressLabelArgs, SetDiscreetArgs, SetFiatEnabledArgs,
+    SetIndexerArgs, SetNotificationsArgs, SetWalletLabelArgs, SyncEvent, SyncFault, SyncPhase,
+    SyncState, SyncStatus, Tx, TxKind, TxStatus, UfvkNetwork, UnlockArgs, VerifyPassphraseArgs,
+    ViewMode, WalletAddress, WalletNote, WalletState, WalletSummary,
 };
 use tokio::sync::broadcast::{self, error::RecvError};
 use tokio::sync::{Mutex, Notify, RwLock};
@@ -49,20 +49,22 @@ use ekdromos::lightclient::{Encryption, LightClient, Unlock};
 use ekdromos::wallet::balance::AccountBalance;
 use ekdromos::wallet::encryption::EncryptionConfig;
 use ekdromos::wallet::error::KeyError;
-use ekdromos::wallet::keys::unified::ReceiverSelection;
+use ekdromos::wallet::keys::unified::{
+    default_encoding, encode_unified_address, ReceiverSelection, Revision, WalletUnifiedAddressId,
+};
 use ekdromos::wallet::output::SpendStatus;
 use ekdromos::wallet::summary::data::{
     Scope, TransactionKind, TransactionSummaries, TransactionSummary,
 };
 use ekdromos::wallet::WalletSettings;
-use pepper_sync::keys::transparent::TransparentScope;
+use pepper_sync::keys::transparent::{encode_address, TransparentScope};
 use pepper_sync::wallet::{
     IronwoodNote, NoteInterface, OrchardNote, OutputInterface, SaplingNote, TransparentCoin,
 };
 use zeroize::Zeroizing;
 use zip32::AccountId;
 
-use crate::addresses::{address_id, row as address_row, tally, Receipt};
+use crate::addresses::{address_id, row as address_row, tally, tex_encoding, Receipt};
 use crate::birthday::resolve_birthday;
 use crate::notify::Notifier;
 use crate::notify_policy::{Disposition, NotificationPolicy};
@@ -891,6 +893,7 @@ impl WalletService {
                 };
                 Ok(to_value(notes)?)
             }
+            Call::PreviewAddress => Ok(to_value(self.preview_address().await?)?),
             Call::NewAddress(args) => Ok(to_value(self.new_address(args).await?)?),
             Call::SetAddressLabel(SetAddressLabelArgs { id, label }) => {
                 Ok(to_value(self.set_address_label(&id, &label).await?)?)
@@ -1140,7 +1143,10 @@ impl WalletService {
 
         if let Ok(summaries) = client.transaction_summaries(true).await {
             let spent_by = spent_value_by_tx(&summaries);
-            *w.txs.write().await = summaries.iter().map(|s| map_tx(s, &spent_by)).collect();
+            *w.txs.write().await = summaries
+                .iter()
+                .map(|s| map_tx(s, &spent_by, &client.chain_type()))
+                .collect();
         }
         let mut confirmed_total = None;
         if let Ok(bal) = client.account_balance(AccountId::ZERO).await {
@@ -1197,11 +1203,20 @@ impl WalletService {
                     time: time(c.output_id().txid()),
                 })
                 .collect();
-            let unified = wallet.unified_addresses().iter().map(|(id, ua)| {
+            let shielded = wallet
+                .unified_addresses()
+                .into_iter()
+                .filter_map(|(id, ua)| match id {
+                    WalletUnifiedAddressId::Shielded(id) => Some((id, ua)),
+                    WalletUnifiedAddressId::PqTransparent(_) => None,
+                });
+            let unified = shielded.map(|(id, ua)| {
+                let receivers = ua.address();
                 let tallies = [
-                    ua.orchard()
+                    receivers
+                        .orchard()
                         .map(|r| tally(Pool::Orchard, &r.to_raw_address_bytes(), &orchard)),
-                    ua.sapling().map(|r| {
+                    receivers.sapling().map(|r| {
                         tally(Pool::Sapling, &r.to_bytes(), &sapling).closing_at(sapling_closes_at)
                     }),
                 ];
@@ -1264,6 +1279,70 @@ impl WalletService {
         Ok(self.wallet_state().await)
     }
 
+    /// The address `new_address` would return next, in each encoding, without making
+    /// it.
+    async fn preview_address(&self) -> Result<AddressPreview> {
+        let w = self.selected_or_err().await?;
+        let guard = w.client.lock().await;
+        let client = guard
+            .as_ref()
+            .ok_or_else(|| anyhow!("this Wallet is not open"))?;
+        let chain = client.chain_type();
+        let wallet = client.wallet().read().await;
+        let keys = wallet
+            .unified_key_store
+            .get(&AccountId::ZERO)
+            .ok_or_else(|| anyhow!("this Wallet has no keys"))?;
+
+        let unused = wallet
+            .unified_addresses()
+            .into_keys()
+            .filter_map(|id| match id {
+                WalletUnifiedAddressId::Shielded(id) => Some(id.address_index + 1),
+                WalletUnifiedAddressId::PqTransparent(_) => None,
+            })
+            .max()
+            .unwrap_or(0);
+        let unified = keys
+            .find_unified_address(unused, ReceiverSelection::orchard_only())
+            .ok()
+            .map(|(_, ua)| ua);
+
+        let newest = wallet
+            .transparent_addresses()
+            .iter()
+            .filter(|(id, _)| id.scope() == TransparentScope::External)
+            .max_by_key(|(id, _)| id.address_index());
+        let transparent = match newest {
+            Some((id, address)) => {
+                let paid = wallet
+                    .wallet_outputs::<TransparentCoin>()
+                    .iter()
+                    .any(|coin| coin.address() == address);
+                if paid {
+                    id.address_index()
+                        .next()
+                        .and_then(|next| keys.generate_transparent_address(next, id.scope()).ok())
+                        .map(|next| encode_address(&chain, next))
+                } else {
+                    Some(address.clone())
+                }
+            }
+            None => None,
+        };
+
+        let encoded = |revision| {
+            let ua = unified.as_ref()?;
+            encode_unified_address(&chain, ua, revision_of(revision)).ok()
+        };
+        Ok(AddressPreview {
+            r0: encoded(AddressRevision::R0),
+            r2: encoded(AddressRevision::R2),
+            tex: transparent.as_deref().and_then(tex_encoding),
+            transparent,
+        })
+    }
+
     /// Make an address on the Selected Wallet and return its row. A transparent
     /// address is not made while the newest one is unpaid: the wallet library
     /// refuses the gap, so that one is named and returned in its place.
@@ -1279,6 +1358,7 @@ impl WalletService {
                     let (made, _) = client
                         .generate_unified_address(
                             ReceiverSelection::orchard_only(),
+                            revision_of(args.revision),
                             AccountId::ZERO,
                         )
                         .await
@@ -1307,11 +1387,13 @@ impl WalletService {
         };
 
         let label = clean_label(&args.label);
-        let tex = args.kind == AddressKind::Transparent && args.tex;
-        if label.is_some() || tex {
+        let shown = AddressMeta {
+            label,
+            tex: args.kind == AddressKind::Transparent && args.tex,
+        };
+        if !shown.is_empty() {
             let mut meta = w.meta.write().await;
-            meta.addresses
-                .insert(id.clone(), AddressMeta { label, tex });
+            meta.addresses.insert(id.clone(), shown);
             meta.save(&w.paths.meta_file)?;
         }
         self.refresh_snapshot(&w).await;
@@ -2458,7 +2540,8 @@ impl WalletService {
             // mid-scan the way a gained-only delta would. refresh_snapshot recomputes the
             // exact value (gained − lost, which also credits self-authored income) at the
             // end of the round. Falls back to gained-only when the fee is unknown.
-            let mut tx = map_tx(summary, &HashMap::new());
+            let chain = chain_of(w.meta.read().await.network);
+            let mut tx = map_tx(summary, &HashMap::new(), &chain);
             if let Some(delta) = summary.balance_delta() {
                 tx.net_zat = delta.to_string();
             }
@@ -2711,6 +2794,13 @@ fn parse_ufvk_result(input: &str) -> ParseUfvkResult {
     }
 }
 
+fn revision_of(revision: AddressRevision) -> Revision {
+    match revision {
+        AddressRevision::R0 => Revision::R0,
+        AddressRevision::R2 => Revision::R2,
+    }
+}
+
 fn chain_of(network: Network) -> ChainType {
     match network {
         Network::Mainnet => ChainType::Mainnet,
@@ -2777,7 +2867,7 @@ fn spent_value_by_tx(summaries: &TransactionSummaries) -> HashMap<String, u64> {
     spent_by
 }
 
-fn map_tx(s: &TransactionSummary, spent_by: &HashMap<String, u64>) -> Tx {
+fn map_tx(s: &TransactionSummary, spent_by: &HashMap<String, u64>, chain: &ChainType) -> Tx {
     let confirmed = s.status.is_confirmed();
     // The net change to the wallet's balance: the value of the notes this transaction
     // creates for the wallet, minus the value of the notes it spends. Unlike `value`
@@ -2811,7 +2901,7 @@ fn map_tx(s: &TransactionSummary, spent_by: &HashMap<String, u64>) -> Tx {
         } else {
             TxStatus::Pending
         },
-        notes: map_notes(s),
+        notes: map_notes(s, chain),
         unrecognized: s.unrecognized.is_some(),
     }
 }
@@ -2830,7 +2920,7 @@ fn clean_memo(memo: &Option<String>) -> Option<String> {
 /// across four shielded vectors; transparent coins carry value but no memo. Sent
 /// outputs keep their recipient address, preferring the unified address the user
 /// sent to over the per-pool receiver.
-fn map_notes(s: &TransactionSummary) -> Vec<Note> {
+fn map_notes(s: &TransactionSummary, chain: &ChainType) -> Vec<Note> {
     let mut notes = Vec::new();
 
     for (pool, vec) in [
@@ -2888,6 +2978,16 @@ fn map_notes(s: &TransactionSummary) -> Vec<Note> {
             value_zat: c.value.to_string(),
             memo: None,
             recipient: Some(c.recipient.clone()),
+        });
+    }
+    for c in &s.outgoing_pq_coins {
+        notes.push(Note {
+            pool: Pool::Transparent,
+            direction: NoteDirection::Sent,
+            output_index: c.output_index,
+            value_zat: c.value.to_string(),
+            memo: None,
+            recipient: Some(default_encoding(chain, &c.recipient.address())),
         });
     }
 
@@ -3663,6 +3763,37 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn addresses_from_before_revision_2_keep_their_form() {
+        let fixture = include_bytes!("../tests/fixtures/v0.0.4-plaintext.dat");
+        let (service, wallet) =
+            service_with_spy("v004-revision", Arc::new(SpyNotifier::new()), 100).await;
+        std::fs::write(wallet.paths.wallet_dir.join("zingo-wallet.dat"), fixture).unwrap();
+        wallet.open(Unlock::Plaintext).await.unwrap();
+        service.refresh_snapshot(&wallet).await;
+        let shielded = |rows: &[WalletAddress]| {
+            rows.iter()
+                .filter(|a| a.kind == AddressKind::Unified)
+                .map(|a| a.address.clone())
+                .collect::<Vec<_>>()
+        };
+        let before = shielded(&wallet.addresses.read().await);
+        assert!(!before.is_empty());
+        assert!(before.iter().all(|a| a.starts_with("u1")));
+
+        let made = service.new_address(unified("")).await.unwrap();
+        assert!(made.address.starts_with("zu1"));
+        let after = shielded(&wallet.addresses.read().await);
+        assert_eq!(after[..before.len()], before);
+
+        let client = wallet.client.lock().await.take().unwrap();
+        client.flush().await.unwrap();
+        drop(client);
+        wallet.open(Unlock::Plaintext).await.unwrap();
+        service.refresh_snapshot(&wallet).await;
+        assert_eq!(shielded(&wallet.addresses.read().await), after);
+    }
+
+    #[tokio::test]
     async fn a_wallet_survives_a_restart_and_a_remove_wipes_it() {
         let paths = test_paths("restart-remove");
         let service = WalletService::load(paths.clone(), Arc::new(NullNotifier))
@@ -3724,6 +3855,7 @@ mod tests {
         NewAddressArgs {
             kind: AddressKind::Unified,
             tex: false,
+            revision: AddressRevision::R2,
             label: label.into(),
         }
     }
@@ -3739,6 +3871,7 @@ mod tests {
         assert!(before
             .iter()
             .all(|a| a.id != made.id && a.address != made.address));
+        assert!(made.address.starts_with("zu1"));
         assert_eq!(made.label.as_deref(), Some("Rent"));
         let pools: Vec<_> = made.receivers.iter().map(|r| r.pool).collect();
         assert_eq!(pools, [Pool::Orchard]);
@@ -3747,6 +3880,50 @@ mod tests {
 
         let saved = Meta::load(&wallet.paths.meta_file).unwrap().unwrap();
         assert_eq!(saved.addresses[&made.id].label.as_deref(), Some("Rent"));
+    }
+
+    #[tokio::test]
+    async fn the_preview_is_the_address_that_is_made() {
+        let (service, wallet) = open_wallet("address-preview").await;
+        let count = wallet.addresses.read().await.len();
+
+        let preview = service.preview_address().await.unwrap();
+        assert_eq!(wallet.addresses.read().await.len(), count);
+        let made = service
+            .new_address(NewAddressArgs {
+                revision: AddressRevision::R0,
+                ..unified("")
+            })
+            .await
+            .unwrap();
+        assert!(made.address.starts_with("u1"));
+        assert_eq!(preview.r0, Some(made.address.clone()));
+        assert!(preview.r2.unwrap().starts_with("zu1"));
+
+        let rows = service.set_address_label(&made.id, "Old").await.unwrap();
+        assert!(rows.iter().any(|a| a.address == made.address));
+        service.set_address_label(&made.id, "").await.unwrap();
+        service.refresh_snapshot(&wallet).await;
+        assert!(wallet
+            .addresses
+            .read()
+            .await
+            .iter()
+            .any(|a| a.address == made.address));
+
+        let next = service.preview_address().await.unwrap();
+        let made = service.new_address(unified("")).await.unwrap();
+        assert_eq!(next.r2, Some(made.address));
+
+        let transparent = service
+            .new_address(NewAddressArgs {
+                kind: AddressKind::Transparent,
+                ..unified("")
+            })
+            .await
+            .unwrap();
+        assert_eq!(next.transparent, Some(transparent.address));
+        assert!(next.tex.unwrap().starts_with("tex1"));
     }
 
     #[tokio::test]
@@ -3765,6 +3942,7 @@ mod tests {
             .new_address(NewAddressArgs {
                 kind: AddressKind::Transparent,
                 tex: true,
+                revision: AddressRevision::R2,
                 label: "Exchange".into(),
             })
             .await
@@ -4065,11 +4243,12 @@ mod tests {
         assert!(!service.session_locked());
     }
 
-    use ekdromos::wallet::summary::data::{BasicNoteSummary, SendType};
+    use ekdromos::wallet::summary::data::{BasicNoteSummary, OutgoingPqCoinSummary, SendType};
+    use ekdromos_common::pq::PqReceiver;
     use ekdromos_common::status::ConfirmationStatus;
     use ekdromos_common::transaction::ChainTransaction;
     use zcash_primitives::transaction::v7::{
-        BundleData, BundleId, BundleType, BundleVariant, Envelope, Header,
+        pq_parameters, BundleData, BundleId, BundleType, BundleVariant, Envelope, Header,
     };
     use zcash_protocol::consensus::BranchId;
 
@@ -4111,11 +4290,16 @@ mod tests {
             outgoing_orchard_notes: vec![],
             outgoing_sapling_notes: vec![],
             outgoing_transparent_coins: vec![],
+            pq_coins: vec![],
+            outgoing_pq_coins: vec![],
         }
     }
 
     fn net_of(s: &TransactionSummary, spent_by: &HashMap<String, u64>) -> i64 {
-        map_tx(s, spent_by).net_zat.parse().unwrap()
+        map_tx(s, spent_by, &ChainType::Mainnet)
+            .net_zat
+            .parse()
+            .unwrap()
     }
 
     #[test]
@@ -4141,9 +4325,26 @@ mod tests {
             .into_parts();
 
         let mut s = summary(0xAA, TransactionKind::Received, 0, vec![]);
-        assert!(!map_tx(&s, &HashMap::new()).unrecognized);
+        assert!(!map_tx(&s, &HashMap::new(), &ChainType::Mainnet).unrecognized);
         s.unrecognized = unrecognized;
-        assert!(map_tx(&s, &HashMap::new()).unrecognized);
+        assert!(map_tx(&s, &HashMap::new(), &ChainType::Mainnet).unrecognized);
+    }
+
+    #[test]
+    fn a_post_quantum_payment_names_its_recipient() {
+        let mut s = summary(0xAA, TransactionKind::Sent(SendType::Send), 5, vec![]);
+        s.outgoing_pq_coins = vec![OutgoingPqCoinSummary {
+            value: 5,
+            recipient: PqReceiver {
+                parameters: pq_parameters(0, 1).unwrap(),
+                commitment: [1; 32],
+            },
+            output_index: 0,
+        }];
+        let notes = map_tx(&s, &HashMap::new(), &ChainType::Mainnet).notes;
+        assert_eq!(notes.len(), 1);
+        assert_eq!(notes[0].value_zat, "5");
+        assert!(notes[0].recipient.as_ref().unwrap().starts_with("tu1"));
     }
 
     // The invariant the balance chart leans on: summed over the whole history, each
