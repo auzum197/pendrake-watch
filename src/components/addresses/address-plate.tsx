@@ -13,8 +13,6 @@ const OUTLINE =
 const HOLES =
   "M22 36a5 5 0 1 0-10 0a5 5 0 1 0 10 0ZM292 36a5 5 0 1 0-10 0a5 5 0 1 0 10 0Z";
 
-// Follows the pointer on a critically damped spring. Position and velocity carry over
-// when the target moves, so a quick change of direction bends the motion.
 function useTilt() {
   const plate = useRef<HTMLDivElement>(null);
   const glow = useRef<SVGRadialGradientElement>(null);

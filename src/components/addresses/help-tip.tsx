@@ -3,8 +3,6 @@ import { IconHelpCircle } from "@tabler/icons-react";
 import { Tooltip } from "radix-ui";
 import "./help-tip.css";
 
-// Opens on hover and focus like any tooltip, and on a click, which a tooltip would
-// otherwise close on.
 export function HelpTip({
   label,
   children,

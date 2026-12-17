@@ -725,7 +725,6 @@ export class FakeDaemon {
     return [...w.ledger.addresses, ...w.made];
   }
 
-  // The newest transparent address comes back while it is unpaid, as in the daemon.
   private nextAddress(
     w: FakeWallet,
     kind: WalletAddress["kind"],

@@ -430,7 +430,6 @@
     background-color 120ms ease;
 }
 
-/* Solid, so the clay of the dialog does not show through. */
 .address-choice:not(.border-key-edge),
 .address-new-dialog [data-variant="outline"] {
   border: 1px solid #2c2c31;

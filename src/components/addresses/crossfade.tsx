@@ -3,9 +3,6 @@ import "./crossfade.css";
 
 const LEAVE_MS = 240;
 
-// Swaps its content when `id` changes. The old content stays mounted while it fades,
-// in the same cell as the new one, so the two overlap. A `late` entry waits before it
-// shows, for content that is mostly gone again at once.
 export function Crossfade({
   id,
   late = false,
