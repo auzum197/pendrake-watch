@@ -66,6 +66,21 @@
               }
             ]
           },
+          "previewing": {
+            "name": "previewing",
+            "required": true,
+            "type": {
+              "name": "boolean"
+            },
+            "description": "",
+            "defaultValue": null,
+            "declarations": [
+              {
+                "name": "TypeLiteral",
+                "fileName": "src/components/addresses/new-address-dialog.tsx"
+              }
+            ]
+          },
           "onOpenChange": {
             "name": "onOpenChange",
             "required": true,
@@ -156,6 +171,19 @@
           "table": {
             "type": {
               "summary": "AddressPreview | null"
+            }
+          }
+        },
+        "previewing": {
+          "name": "previewing",
+          "description": "",
+          "type": {
+            "required": true,
+            "name": "boolean"
+          },
+          "table": {
+            "type": {
+              "summary": "boolean"
             }
           }
         },

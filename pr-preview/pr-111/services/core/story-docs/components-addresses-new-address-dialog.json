@@ -9,17 +9,22 @@
         "components-addresses-new-address-dialog--shielded": {
           "id": "components-addresses-new-address-dialog--shielded",
           "name": "Shielded",
-          "snippet": "const Shielded = () => <NewAddressDialog\n    open\n    initialKind=\"unified\"\n    preview={{\n      r2: \"zu1hjsf3f9edk2v8xq7c0wn5tmz4ra6yp3lgu9s8ej2m6zyap4l\",\n      r0: \"u1mv92sxjx7q2czw0jrf67swkvarlj6wtehyfyf9jgu44y2j2n4p\",\n      transparent: \"t1cVB6GGQkGaKYeAjGyMZ3wrTnvSRrRgyYk\",\n      tex: \"tex1s2rt77ggv6q989lr49rkgzmh5slsksa9khdgte\",\n    }}\n    onOpenChange={fn()}\n    onImport={fn()}\n    onCreate={fn(async () => {})} />;"
+          "snippet": "const Shielded = () => <NewAddressDialog\n    open\n    initialKind=\"unified\"\n    preview={{\n      r2: \"zu1hjsf3f9edk2v8xq7c0wn5tmz4ra6yp3lgu9s8ej2m6zyap4l\",\n      r0: \"u1mv92sxjx7q2czw0jrf67swkvarlj6wtehyfyf9jgu44y2j2n4p\",\n      transparent: \"t1cVB6GGQkGaKYeAjGyMZ3wrTnvSRrRgyYk\",\n      tex: \"tex1s2rt77ggv6q989lr49rkgzmh5slsksa9khdgte\",\n    }}\n    previewing={false}\n    onOpenChange={fn()}\n    onImport={fn()}\n    onCreate={fn(async () => {})} />;"
+        },
+        "components-addresses-new-address-dialog--loading": {
+          "id": "components-addresses-new-address-dialog--loading",
+          "name": "Loading",
+          "snippet": "const Loading = () => <NewAddressDialog\n    open\n    initialKind=\"unified\"\n    preview={null}\n    previewing\n    onOpenChange={fn()}\n    onImport={fn()}\n    onCreate={fn(async () => {})} />;"
         },
         "components-addresses-new-address-dialog--import-instead": {
           "id": "components-addresses-new-address-dialog--import-instead",
           "name": "Import Instead",
-          "snippet": "const ImportInstead = () => <NewAddressDialog\n    open\n    initialKind=\"transparent\"\n    preview={{\n      r2: \"zu1hjsf3f9edk2v8xq7c0wn5tmz4ra6yp3lgu9s8ej2m6zyap4l\",\n      r0: \"u1mv92sxjx7q2czw0jrf67swkvarlj6wtehyfyf9jgu44y2j2n4p\",\n      transparent: \"t1cVB6GGQkGaKYeAjGyMZ3wrTnvSRrRgyYk\",\n      tex: \"tex1s2rt77ggv6q989lr49rkgzmh5slsksa9khdgte\",\n    }}\n    onOpenChange={fn()}\n    onImport={fn()}\n    onCreate={fn(async () => {})} />;"
+          "snippet": "const ImportInstead = () => <NewAddressDialog\n    open\n    initialKind=\"transparent\"\n    preview={{\n      r2: \"zu1hjsf3f9edk2v8xq7c0wn5tmz4ra6yp3lgu9s8ej2m6zyap4l\",\n      r0: \"u1mv92sxjx7q2czw0jrf67swkvarlj6wtehyfyf9jgu44y2j2n4p\",\n      transparent: \"t1cVB6GGQkGaKYeAjGyMZ3wrTnvSRrRgyYk\",\n      tex: \"tex1s2rt77ggv6q989lr49rkgzmh5slsksa9khdgte\",\n    }}\n    previewing={false}\n    onOpenChange={fn()}\n    onImport={fn()}\n    onCreate={fn(async () => {})} />;"
         },
         "components-addresses-new-address-dialog--legacy-anyway": {
           "id": "components-addresses-new-address-dialog--legacy-anyway",
           "name": "Legacy Anyway",
-          "snippet": "const LegacyAnyway = () => <NewAddressDialog\n    open\n    initialKind=\"unified\"\n    preview={{\n      r2: \"zu1hjsf3f9edk2v8xq7c0wn5tmz4ra6yp3lgu9s8ej2m6zyap4l\",\n      r0: \"u1mv92sxjx7q2czw0jrf67swkvarlj6wtehyfyf9jgu44y2j2n4p\",\n      transparent: \"t1cVB6GGQkGaKYeAjGyMZ3wrTnvSRrRgyYk\",\n      tex: \"tex1s2rt77ggv6q989lr49rkgzmh5slsksa9khdgte\",\n    }}\n    onOpenChange={fn()}\n    onImport={fn()}\n    onCreate={fn(async () => {})} />;"
+          "snippet": "const LegacyAnyway = () => <NewAddressDialog\n    open\n    initialKind=\"unified\"\n    preview={{\n      r2: \"zu1hjsf3f9edk2v8xq7c0wn5tmz4ra6yp3lgu9s8ej2m6zyap4l\",\n      r0: \"u1mv92sxjx7q2czw0jrf67swkvarlj6wtehyfyf9jgu44y2j2n4p\",\n      transparent: \"t1cVB6GGQkGaKYeAjGyMZ3wrTnvSRrRgyYk\",\n      tex: \"tex1s2rt77ggv6q989lr49rkgzmh5slsksa9khdgte\",\n    }}\n    previewing={false}\n    onOpenChange={fn()}\n    onImport={fn()}\n    onCreate={fn(async () => {})} />;"
         }
       }
     }
