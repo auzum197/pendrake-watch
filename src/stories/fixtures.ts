@@ -11,6 +11,8 @@ export const txs: Tx[] = [
     valueZat: "73450000",
     netZat: "73450000",
     status: "confirmed",
+    inputs: [],
+    counts: [],
     notes: [
       {
         pool: "orchard",
@@ -29,6 +31,8 @@ export const txs: Tx[] = [
     valueZat: "21000000",
     netZat: "-21010000",
     status: "confirmed",
+    inputs: [],
+    counts: [],
     notes: [
       {
         pool: "sapling",
@@ -52,6 +56,8 @@ export const txs: Tx[] = [
     valueZat: "5000000",
     netZat: "5000000",
     status: "pending",
+    inputs: [],
+    counts: [],
     notes: [
       {
         pool: "sapling",

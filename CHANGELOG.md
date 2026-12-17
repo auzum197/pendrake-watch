@@ -1,5 +1,17 @@
 # Pendrake Watch — Update log
 
+## 2026-12-17: transaction page and note timeline
+
+The transaction page was rebuilt. A Pools tile shows where the value went and in which direction, with the amount, the recipients, the date, the block and the txid below it. Those stay in place for both tabs. Overview has the memos, the fee, the total and the value at the time. Notes draws each note the transaction consumed and created as a line into one small square. A click on an input opens the transaction that made it.
+
+A Shield, a Send to self and a Pool move used to show as a Sent amount, although only the fee left the Wallet. They now have their own names and icons, and their amount has no minus sign. Change is marked as such, and a post-quantum transparent output is a Pool apart from the legacy one. When the known inputs do not cover what a transaction paid, the page says how much came from a note the Wallet does not know.
+
+The Notes view has a second tab, Timeline. A click or a drag on the strip moves to a moment in the life of the Wallet, and the list shows the notes it held then.
+
+The content of these pages no longer moves when a tab, a transaction or Discreet mode changes. Discreet mode also hides the Pool icon, the colour of each line and the Pool in "Moved to Ironwood".
+
+---
+
 ## 2026-12-16: Revision 2 unified addresses
 
 Pendrake moved to the ekdromos release that makes ZIP 316 Revision 2 the default for unified addresses and keeps the revision of each address in the wallet file. A new shielded address starts with `zu1`. An address made earlier keeps the `u1` form that its sender got. The receivers are the same in both forms, so a payment to either one arrives. The unified addresses of recipients in a transaction have the new form.

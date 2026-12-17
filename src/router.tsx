@@ -73,6 +73,9 @@ const notesRoute = createRoute({
   beforeLoad: () => {
     if (!isEnabled("notes")) throw redirect({ to: "/dashboard" });
   },
+  validateSearch: (s: Record<string, unknown>): { view?: "timeline" } => ({
+    view: s.view === "timeline" ? "timeline" : undefined,
+  }),
   component: NotesPage,
 });
 
@@ -120,6 +123,7 @@ export const router = createRouter({
   defaultPreload: "intent",
   defaultViewTransition: false,
   scrollRestoration: true,
+  scrollToTopSelectors: ['[data-scroll-restoration-id="app-main"]'],
 });
 
 declare module "@tanstack/react-router" {

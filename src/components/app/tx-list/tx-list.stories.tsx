@@ -53,6 +53,8 @@ function InteractiveDemo() {
         valueZat,
         netZat: kind === "received" ? valueZat : `-${valueZat}`,
         status,
+        inputs: [],
+        counts: [],
         notes: [{ pool: "orchard", direction: kind, outputIndex: 0, valueZat }],
       },
     ]);

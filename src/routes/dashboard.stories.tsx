@@ -100,6 +100,8 @@ function yearOfTxs(): Tx[] {
       valueZat: value,
       netZat: kind === "sent" ? `-${value}` : value,
       status: "confirmed",
+      inputs: [],
+      counts: [],
       notes: [
         { pool: "orchard", direction: kind, outputIndex: 0, valueZat: value },
       ],
@@ -113,6 +115,8 @@ function yearOfTxs(): Tx[] {
       valueZat: "5000000",
       netZat: "5000000",
       status: "pending",
+      inputs: [],
+      counts: [],
       notes: [
         {
           pool: "orchard",

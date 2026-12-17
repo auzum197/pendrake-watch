@@ -28,9 +28,16 @@ const POOL_NAME: Record<Pool, string> = {
   sapling: "Sapling",
   ironwood: "Ironwood",
   transparent: "Transparent",
+  pqTransparent: "PQ Transparent",
 };
 
-const POOL_ORDER: Pool[] = ["transparent", "ironwood", "orchard", "sapling"];
+const POOL_ORDER: Pool[] = [
+  "transparent",
+  "pqTransparent",
+  "ironwood",
+  "orchard",
+  "sapling",
+];
 
 export function poolsOf(notes: { pool: Pool }[]): Pool[] {
   const seen = new Set(notes.map((n) => n.pool));

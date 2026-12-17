@@ -136,6 +136,8 @@ function tx(part: Partial<Tx>): Tx {
     valueZat: "0",
     netZat: "0",
     status: "confirmed",
+    inputs: [],
+    counts: [],
     notes: [],
     ...part,
   };
