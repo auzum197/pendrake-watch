@@ -1,0 +1,1 @@
+import{p as e}from"./ipc-CsKoXn1i.js";import{a as o}from"./wallet-recency-C7hUnBEF.js";import{b as r,a as s,r as l}from"./use-wallet-data-xZB9KYR9.js";import{a as i}from"./app-toast-BpAEXQDv.js";async function _(a){r();try{const t=await e(a);o(a),s(t)}catch(t){i.error("Couldn't switch Wallet",String(t)),l()}}export{_ as s};
