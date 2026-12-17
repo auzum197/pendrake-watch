@@ -9,7 +9,6 @@ import {
 } from "@tabler/icons-react";
 import { InlineName } from "@/components/app/inline-name/inline-name";
 import { DiscreetValue } from "@/components/ui/discreet-value/discreet-value";
-import { keyClass } from "@/components/ui/button/button";
 import { useMasked } from "@/lib/discreet";
 import type { Pool, WalletAddress } from "@/lib/ipc";
 import {
@@ -246,7 +245,7 @@ export function AddressPanel({
               className="text-xs leading-relaxed opacity-70"
             />
           </div>
-          <CopyAddress address={shown.address} className={keyClass} />
+          <CopyAddress address={shown.address} className="address-key" />
           {shown.kind === "transparent" && (
             <p className="flex items-center gap-2 text-xs text-muted-foreground">
               <CautionGlyph />

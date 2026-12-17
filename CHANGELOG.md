@@ -18,7 +18,7 @@ The dialog shows that address engraved on a metal plate, which turns a little to
 
 ## 2026-12-16: deep blue buttons
 
-Every primary button is now a deep blue key, with the shading the address panel had in pearl: a gradient, a lighter edge and a dark line below that shortens on a press. White text on it has an APCA contrast of Lc 90 or more, where the light blue gave Lc 53.
+Every primary button is now a deep blue key, with the shading of the pearl key in the address panel: a gradient, a lighter edge and a dark line below that shortens on a press. Copy address keeps the pearl, since it confirms nothing. White text on it has an APCA contrast of Lc 90 or more, where the light blue gave Lc 53.
 
 ---
 
