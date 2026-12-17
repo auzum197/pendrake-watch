@@ -75,17 +75,20 @@ function Choice({
   icon,
   title,
   text,
+  disabled,
   onClick,
 }: {
   main?: boolean;
   icon: ReactNode;
   title: string;
   text: string;
-  onClick: () => void;
+  disabled?: boolean;
+  onClick?: () => void;
 }) {
   return (
     <button
       type="button"
+      disabled={disabled}
       onClick={onClick}
       className={`address-choice ${main ? keyClass : ""}`}
     >
@@ -118,7 +121,6 @@ export function NewAddressDialog({
   preview,
   previewing,
   onOpenChange,
-  onImport,
   onCreate,
 }: {
   open: boolean;
@@ -126,7 +128,6 @@ export function NewAddressDialog({
   preview: AddressPreview | null;
   previewing: boolean;
   onOpenChange: (open: boolean) => void;
-  onImport: () => void;
   onCreate: (spec: NewAddress) => Promise<void>;
 }) {
   const labelId = useId();
@@ -271,7 +272,7 @@ export function NewAddressDialog({
                   icon={<IconDownload aria-hidden stroke={1.6} />}
                   title="Import post-quantum"
                   text="Made by your spending wallet"
-                  onClick={onImport}
+                  disabled
                 />
                 <Choice
                   icon={<IconHistory aria-hidden stroke={1.6} />}
