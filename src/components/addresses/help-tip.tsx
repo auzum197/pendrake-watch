@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { IconHelpCircle } from "@tabler/icons-react";
 import { Tooltip } from "radix-ui";
-import "./caution-mark.css";
+import "./help-tip.css";
 
 // Opens on hover and focus like any tooltip, and on a click, which a tooltip would
 // otherwise close on.
@@ -10,7 +10,7 @@ export function HelpTip({
   children,
 }: {
   label: string;
-  children: string;
+  children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -33,12 +33,20 @@ export function HelpTip({
         </Tooltip.Trigger>
         <Tooltip.Portal>
           <Tooltip.Content
-            side="bottom"
-            align="end"
-            sideOffset={6}
-            className="caution-tip max-w-68 text-pretty"
+            side="right"
+            align="start"
+            sideOffset={4}
+            alignOffset={-14}
+            arrowPadding={18}
+            collisionPadding={12}
+            className="help-tip"
           >
             {children}
+            <Tooltip.Arrow asChild width={16} height={8}>
+              <svg viewBox="0 0 16 8" className="help-tip-arrow">
+                <path d="M0 0L6.6 6.6a2 2 0 0 0 2.8 0L16 0" />
+              </svg>
+            </Tooltip.Arrow>
           </Tooltip.Content>
         </Tooltip.Portal>
       </Tooltip.Root>

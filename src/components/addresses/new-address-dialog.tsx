@@ -177,9 +177,14 @@ export function NewAddressDialog({
             <AlertDialogTitle>New address</AlertDialogTitle>
             {gated && (
               <HelpTip label="Why not post-quantum?">
-                Watch-only wallets cannot create post-quantum transparent
-                addresses. You need a spending authority/seed (the mnemonic) to
-                generate one.
+                <p>
+                  Watch-only wallets cannot create post-quantum transparent
+                  addresses.
+                </p>
+                <p>
+                  You need a spending authority/seed (the mnemonic) to generate
+                  one.
+                </p>
               </HelpTip>
             )}
           </div>
