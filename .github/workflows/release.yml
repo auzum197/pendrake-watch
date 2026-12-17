@@ -312,9 +312,12 @@ jobs:
 
       # Windows installers are not signed. SmartScreen warns on first launch
       # until a code signing certificate is added here.
+      # An MSI version is numeric only, so it drops a suffix such as -alpha.
       - name: Build
         shell: bash
-        run: pnpm tauri build --target "$TARGET"
+        run: |
+          pnpm tauri build --target "$TARGET" \
+            --config "{\"bundle\":{\"windows\":{\"wix\":{\"version\":\"${VERSION%%-*}\"}}}}"
 
       - name: Collect installers
         shell: bash
