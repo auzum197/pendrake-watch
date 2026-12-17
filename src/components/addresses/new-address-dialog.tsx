@@ -182,8 +182,7 @@ export function NewAddressDialog({
                   addresses.
                 </p>
                 <p>
-                  You need a spending authority/seed (the mnemonic) to generate
-                  one.
+                  Generate and export one from a wallet with your seed phrase.
                 </p>
               </HelpTip>
             )}
