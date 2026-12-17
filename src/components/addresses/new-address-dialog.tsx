@@ -275,7 +275,9 @@ export function NewAddressDialog({
                   text="Not post-quantum secure"
                   onClick={() => setAccepted(true)}
                 />
-                <AlertDialogCancel className="mt-4">Cancel</AlertDialogCancel>
+                <AlertDialogCancel className="mt-auto">
+                  Cancel
+                </AlertDialogCancel>
               </div>
             )}
           </div>

@@ -420,11 +420,10 @@
 
 .address-choice {
   display: flex;
-  flex: 1;
   align-items: center;
   gap: 0.875rem;
   border-radius: 1rem;
-  padding: 0 1rem;
+  padding: 0.875rem 1rem;
   text-align: left;
   transition:
     scale 120ms var(--ease-out-soft),
