@@ -431,9 +431,11 @@
     background-color 120ms ease;
 }
 
-.address-choice:not(.border-key-edge) {
-  border: 1px solid rgb(255 255 255 / 0.07);
-  background: rgb(255 255 255 / 0.05);
+/* Solid, so the clay of the dialog does not show through. */
+.address-choice:not(.border-key-edge),
+.address-new-dialog [data-variant="outline"] {
+  border: 1px solid #2c2c31;
+  background: #1c1c20;
 }
 
 .address-choice:active {
@@ -459,8 +461,9 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .address-choice:not(.border-key-edge):hover {
-    background: rgb(255 255 255 / 0.09);
+  .address-choice:not(.border-key-edge):hover,
+  .address-new-dialog [data-variant="outline"]:hover {
+    background: #26262b;
   }
 }
 
