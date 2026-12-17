@@ -120,6 +120,7 @@ export const router = createRouter({
   defaultPreload: "intent",
   defaultViewTransition: false,
   scrollRestoration: true,
+  scrollToTopSelectors: ['[data-scroll-restoration-id="app-main"]'],
 });
 
 declare module "@tanstack/react-router" {

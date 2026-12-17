@@ -1,14 +1,7 @@
-import {
-  type CSSProperties,
-  type ComponentType,
-  useMemo,
-  useState,
-} from "react";
-import { IconChevronRight, IconPlant, IconTrees } from "@tabler/icons-react";
-import { HeartwoodIcon } from "@/components/pools/heartwood-icon";
-import { RingsIcon } from "@/components/pools/rings-icon";
+import { type ComponentType, useMemo, useState } from "react";
+import { IconChevronRight } from "@tabler/icons-react";
 import { DitherArea } from "@/components/dashboard/dither/dither-area";
-import "@/components/pools/pool-tile.css";
+import { POOL_ICON, texturePhase } from "@/components/pools/pool-tile";
 import { useNotesData } from "@/hooks/use-notes-data";
 import { useWalletData } from "@/hooks/use-wallet-data";
 import { type BalancePoint, formatNoteAmount, formatZec } from "@/lib/format";
@@ -35,38 +28,29 @@ const POOL_META: Record<
 > = {
   ironwood: {
     title: "Ironwood",
-    Icon: HeartwoodIcon,
+    Icon: POOL_ICON.ironwood,
     tile: "pool-tile",
     iconClass: "size-8",
   },
   orchard: {
     title: "Orchard",
-    Icon: IconTrees,
+    Icon: POOL_ICON.orchard,
     tile: "pool-tile",
     iconClass: "size-8",
   },
   sapling: {
     title: "Sapling",
-    Icon: IconPlant,
+    Icon: POOL_ICON.sapling,
     tile: "pool-tile",
     iconClass: "size-8",
   },
   transparent: {
     title: "Transparent",
-    Icon: RingsIcon,
+    Icon: POOL_ICON.transparent,
     tile: "pool-tile pool-tile--transparent",
     iconClass: "size-8",
   },
 };
-
-// Each tile samples its own patch of the ceramic texture, offset by a stable
-// hash of the pool name, so the four tiles do not read as one stamp and the
-// patch does not change between renders.
-function texturePhase(pool: HeldPool): CSSProperties {
-  let h = 7;
-  for (const c of pool) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return { "--tile-phase": `${h % 100}% ${(h >>> 8) % 100}%` } as CSSProperties;
-}
 
 export function PoolsPage() {
   const { balance, txs } = useWalletData();

@@ -101,7 +101,7 @@ export function AppShell({
       <div className="relative min-w-0 flex-1 bg-background">
         <main
           data-scroll-restoration-id="app-main"
-          className="app-content absolute inset-0 overflow-y-auto"
+          className="app-content absolute inset-0 overflow-y-scroll"
         >
           <div className="flex min-h-full flex-col gap-6 px-8 pb-7 pt-14">
             {children}
