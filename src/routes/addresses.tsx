@@ -60,9 +60,8 @@ export function AddressesPage() {
       setPreview(await previewAddress());
     } catch (e) {
       appToast.error("Couldn't preview the address", String(e));
-    } finally {
-      setPreviewing(false);
     }
+    setPreviewing(false);
   }
 
   async function create(spec: NewAddress) {
