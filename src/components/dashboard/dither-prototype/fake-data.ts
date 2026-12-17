@@ -1,4 +1,4 @@
-import type { Pool } from "@/lib/ipc";
+import type { HeldPool } from "@/lib/ipc";
 import type { PoolSeries } from "@/lib/pools";
 import type { BalancePoint } from "@/lib/format";
 
@@ -153,7 +153,7 @@ export const USD = usdSeries(
 );
 
 const MIGRATION: {
-  pool: Pool;
+  pool: HeldPool;
   name: string;
   seed: number;
   from: number;

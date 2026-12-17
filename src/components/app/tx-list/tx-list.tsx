@@ -12,9 +12,12 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   IconArrowDownLeft,
   IconArrowUpRight,
+  IconArrowsExchange,
   IconCurrencyZcash,
   IconLoader2,
   IconMessage2,
+  IconRepeat,
+  IconShield,
 } from "@tabler/icons-react";
 import type { Tx } from "@/lib/ipc";
 import {
@@ -30,6 +33,7 @@ import {
   txHasMemo,
 } from "@/lib/format";
 import { animationsEnabled } from "@/lib/motion";
+import { txLabel, txSign } from "@/lib/tx";
 import {
   BlockDisplayToggle,
   blockLabel,
@@ -323,13 +327,22 @@ export const TxRow = memo(function TxRow({
   );
 });
 
+const SEND_ICONS = {
+  send: IconArrowUpRight,
+  shield: IconShield,
+  sendToSelf: IconRepeat,
+  poolMove: IconArrowsExchange,
+};
+
 function TxKind({ tx }: { tx: Tx }) {
-  const received = tx.kind === "received";
-  const Arrow = received ? IconArrowDownLeft : IconArrowUpRight;
+  const Icon =
+    tx.kind === "received"
+      ? IconArrowDownLeft
+      : SEND_ICONS[tx.sendKind ?? "send"];
   return (
-    <Arrow
+    <Icon
       className="size-4 text-muted-foreground"
-      aria-label={received ? "Received" : "Sent"}
+      aria-label={txLabel(tx)}
       role="img"
     />
   );
@@ -342,7 +355,7 @@ function TxAmount({ tx }: { tx: Tx }) {
       className={`flex items-center gap-1.5 whitespace-nowrap tabular-nums ${received ? "text-green-400" : ""}`}
     >
       <span>
-        {received ? "+" : "−"}
+        {txSign(tx)}
         <DiscreetValue kind="zec">
           {formatZec(BigInt(tx.valueZat))}
         </DiscreetValue>

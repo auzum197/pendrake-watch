@@ -1,4 +1,4 @@
-import type { Balance, Pool, Tx, WalletNote } from "@/lib/ipc";
+import type { Balance, HeldPool, Pool, Tx, WalletNote } from "@/lib/ipc";
 import {
   type BalancePoint,
   confirmed,
@@ -11,7 +11,7 @@ import {
 // breakdown the card reveals on expand. Orchard and Sapling are shielded; Transparent
 // is in the open. Ironwood is the post-NU6.3 shielded pool.
 export type PoolStat = {
-  pool: Pool;
+  pool: HeldPool;
   confirmed: bigint;
   share: number;
   lastActivity: number | null;
@@ -22,17 +22,18 @@ export type PoolStat = {
   netFlow: bigint;
 };
 
-const POOLS: Pool[] = ["ironwood", "orchard", "sapling", "transparent"];
+const POOLS: HeldPool[] = ["ironwood", "orchard", "sapling", "transparent"];
 
 export const POOL_NAMES: Record<Pool, string> = {
   ironwood: "Ironwood",
   orchard: "Orchard",
   sapling: "Sapling",
   transparent: "Transparent",
+  pqTransparent: "PQ Transparent",
 };
 
 export type PoolSeries = {
-  pool: Pool;
+  pool: HeldPool;
   name: string;
   points: BalancePoint[];
 };

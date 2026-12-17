@@ -16,7 +16,7 @@ import {
   IconTrash,
   IconX,
 } from "@tabler/icons-react";
-import type { Network, Pool, TxKind } from "@/lib/ipc";
+import type { Network, HeldPool, TxKind } from "@/lib/ipc";
 import { reduceMotion } from "@/lib/motion";
 import { reloadWalletData } from "@/hooks/use-wallet-data";
 import { switchWallet } from "@/components/app/wallet-card/switch-wallet";
@@ -36,7 +36,7 @@ import "./bubble.css";
 // from rather than as fields. Every change applies at once and lands in
 // localStorage.
 
-const POOLS: Pool[] = ["orchard", "sapling", "transparent", "ironwood"];
+const POOLS: HeldPool[] = ["orchard", "sapling", "transparent", "ironwood"];
 const KINDS: TxKind[] = ["received", "sent"];
 const NETWORKS: { value: Network; label: string }[] = [
   { value: "mainnet", label: "Mainnet" },
@@ -518,7 +518,7 @@ function WalletEditor({ spec }: { spec: WalletSpec }) {
   );
 }
 
-function EventsTable({ id, pools }: { id: string; pools: Pool[] }) {
+function EventsTable({ id, pools }: { id: string; pools: HeldPool[] }) {
   const events = useEvents(id);
   const ordered = [...events].sort((a, b) => b.secs - a.secs);
   const set = (next: TxEvent[]) => {

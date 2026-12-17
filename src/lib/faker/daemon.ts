@@ -673,7 +673,7 @@ export class FakeDaemon {
       persona: {
         seed: parsed.fingerprint,
         network: parsed.network,
-        pools: parsed.pools,
+        pools: parsed.pools.filter((p) => p !== "pqTransparent"),
         birthdayHeight: resolveBirthday(args.birthday, parsed.network),
         txCount: 14,
         receiveShare: 0.75,

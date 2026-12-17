@@ -16,7 +16,7 @@ import {
   DiscreetValue,
   type DiscreetKind,
 } from "@/components/ui/discreet-value/discreet-value";
-import type { Pool } from "@/lib/ipc";
+import type { HeldPool } from "@/lib/ipc";
 import { type PoolStat, poolStats } from "@/lib/pools";
 import { animationsEnabled } from "@/lib/motion";
 import "@/components/app/reveal.css";
@@ -25,7 +25,7 @@ import "@/components/app/reveal.css";
 // movement up front; the arrow expands the note-level detail beneath it.
 
 const POOL_META: Record<
-  Pool,
+  HeldPool,
   {
     title: string;
     Icon: ComponentType<{ className?: string }>;
@@ -62,7 +62,7 @@ const POOL_META: Record<
 // Each tile samples its own patch of the ceramic texture, offset by a stable
 // hash of the pool name, so the four tiles do not read as one stamp and the
 // patch does not change between renders.
-function texturePhase(pool: Pool): CSSProperties {
+function texturePhase(pool: HeldPool): CSSProperties {
   let h = 7;
   for (const c of pool) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   return { "--tile-phase": `${h % 100}% ${(h >>> 8) % 100}%` } as CSSProperties;

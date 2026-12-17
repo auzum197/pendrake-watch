@@ -39,6 +39,10 @@ _Avoid_: broken, corrupt, failed wallet
 The direction of a transaction relative to the Wallet. The same two words are used everywhere they are written, in notification text ("Received 1.5 ZEC", "Sent 0.2 ZEC") and in the transaction detail. The transaction list draws direction as an arrow with the word as its accessible label (docs/adr/0013).
 _Avoid_: incoming, outgoing, payment, transfer
 
+**Send kind**:
+What a Sent transaction did, as the ekdromos transaction summary classifies it. A Send paid an address outside the Wallet. A Shield, a Send to self and a Pool move only moved the Wallet's own funds, so the balance changed by the fee alone. All four are Sent in direction. The transaction list and detail name the last three ("Shielded", "Sent to self", "Moved to Ironwood") and show their amount without a sign (docs/adr/0015). The Notes tab of the detail lists what a transaction consumed and created in one diagram, with a line for each input on the left and for each output on the right.
+_Avoid_: self-transfer, internal transaction, transaction type
+
 **Confirmed / Pending**:
 The status of a transaction. Confirmed means it has landed in a block, Pending means it is still in the mempool. The same two words are used in the transaction list and everywhere status is shown.
 _Avoid_: completed, in progress, complete, unconfirmed
@@ -48,7 +52,7 @@ The block height a Wallet begins its initial scan from. Set at import as an exac
 _Avoid_: start height, birth height
 
 **Pool**:
-One of the Zcash value pools a UFVK can view: Orchard, Sapling, or transparent. A Wallet syncs every pool its UFVK contains. Choosing a subset is post-v0.
+One of the Zcash value pools a UFVK can view: Orchard, Sapling, or transparent. A Wallet syncs every pool its UFVK contains. Choosing a subset is post-v0. Post-quantum transparent outputs are shown as a Pool of their own, "PQ Transparent", because they have their own keys and addresses. A Wallet can send to one but cannot hold one, so it has no balance and no card.
 _Avoid_: account
 
 **Note**:

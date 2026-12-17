@@ -120,9 +120,16 @@ export type ParseUfvkResult = { "kind": "valid" } & UfvkIdentity | { "kind": "ma
  * experimental typecodes are dropped rather than surfaced. Ironwood is the
  * post-NU6.3 shielded pool; the same Orchard FVK views it.
  */
-export type Pool = "orchard" | "sapling" | "transparent" | "ironwood";
+export type Pool = "orchard" | "sapling" | "transparent" | "pqTransparent" | "ironwood";
 
 export type PoolBalance = { confirmed: string, total: string, };
+
+/**
+ * How many inputs and outputs the raw transaction holds in one Pool, whether or
+ * not the Wallet can read them. An Orchard or Ironwood action counts once on each
+ * side, so padding actions are included.
+ */
+export type PoolCount = { pool: Pool, inputs: number, outputs: number, };
 
 /**
  * One reconciled daily price mark in USD, keyed by UTC date. `diverged` is set when the
@@ -143,6 +150,13 @@ export type PriceSpot = { usdPerZec: number, fetchedAt: number,
  * Which providers contributed to this reconciled value.
  */
 sources: Array<string>, stale?: boolean, diverged?: boolean, };
+
+/**
+ * What a Sent transaction did, mirroring the ekdromos `SendType`. `Send` paid
+ * someone else. The other three only moved the Wallet's own funds, so the balance
+ * changed by the fee alone.
+ */
+export type SendKind = "send" | "shield" | "sendToSelf" | "poolMove";
 
 /**
  * A line the daemon pushes to a subscribed client as the Wallets scan. Tagged by
@@ -208,7 +222,19 @@ datetime: number,
 /**
  * Absent while the transaction is unconfirmed.
  */
-blockHeight?: number, kind: TxKind, valueZat: string, 
+blockHeight?: number, kind: TxKind, 
+/**
+ * Present on a Sent transaction only.
+ */
+sendKind?: SendKind, 
+/**
+ * The Pool a `PoolMove` put the most value into.
+ */
+movedTo?: Pool, valueZat: string, 
+/**
+ * Absent when the Wallet cannot see every input, as on a Received transaction.
+ */
+feeZat?: string, 
 /**
  * Signed net balance change in zatoshis (received +, sent/shield/self −).
  * Distinct from `value_zat`, which is the display amount.
@@ -223,7 +249,21 @@ notes: Array<Note>,
  * Set when the transaction has v7 bundles this version cannot read. Funds in
  * them are missing from `value_zat`, `net_zat`, `notes` and the balance.
  */
-unrecognized?: boolean, };
+unrecognized?: boolean, 
+/**
+ * The Wallet's own Notes and UTXOs this transaction consumed.
+ */
+inputs: Array<TxInput>, 
+/**
+ * Empty until the raw transaction has been read.
+ */
+counts: Array<PoolCount>, };
+
+/**
+ * One of the Wallet's own Notes or UTXOs that a transaction consumed. `txid` and
+ * `output_index` name the transaction and the position that created it.
+ */
+export type TxInput = { pool: Pool, valueZat: string, txid: string, outputIndex: number, };
 
 export type TxKind = "received" | "sent";
 
