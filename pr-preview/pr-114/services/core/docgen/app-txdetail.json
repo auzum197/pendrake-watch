@@ -1,0 +1,79 @@
+{
+  "components": {
+    "app-txdetail": {
+      "id": "app-txdetail",
+      "name": "TxDetail",
+      "path": "./src/components/app/tx-detail/tx-detail.stories.tsx",
+      "jsDocTags": {},
+      "reactComponentMeta": {
+        "displayName": "TxDetail",
+        "exportName": "TxDetail",
+        "filePath": "/home/runner/work/pendrake-watch/pendrake-watch/src/components/app/tx-detail/tx-detail.tsx",
+        "description": "",
+        "jsDocTags": {},
+        "props": {
+          "tx": {
+            "name": "tx",
+            "required": true,
+            "type": {
+              "name": "Tx"
+            },
+            "description": "",
+            "defaultValue": null,
+            "declarations": [
+              {
+                "name": "TypeLiteral",
+                "fileName": "src/components/app/tx-detail/tx-detail.tsx"
+              }
+            ]
+          },
+          "usd": {
+            "name": "usd",
+            "required": false,
+            "type": {
+              "name": "TxUsd | undefined"
+            },
+            "description": "",
+            "defaultValue": null,
+            "declarations": [
+              {
+                "name": "TypeLiteral",
+                "fileName": "src/components/app/tx-detail/tx-detail.tsx"
+              }
+            ]
+          }
+        }
+      },
+      "argTypes": {
+        "tx": {
+          "name": "tx",
+          "description": "",
+          "type": {
+            "required": true,
+            "name": "other",
+            "value": "Tx"
+          },
+          "table": {
+            "type": {
+              "summary": "Tx"
+            }
+          }
+        },
+        "usd": {
+          "name": "usd",
+          "description": "",
+          "type": {
+            "required": false,
+            "name": "other",
+            "value": "TxUsd | undefined"
+          },
+          "table": {
+            "type": {
+              "summary": "TxUsd | undefined"
+            }
+          }
+        }
+      }
+    }
+  }
+}
