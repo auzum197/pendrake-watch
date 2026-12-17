@@ -23,7 +23,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-const button = (name: string) => screen.findByRole("button", { name });
+const button = (name: string | RegExp) => screen.findByRole("button", { name });
 
 export const Shielded: Story = {
   play: async ({ args }) => {
@@ -46,10 +46,20 @@ export const Loading: Story = {
   },
 };
 
+export const WhyNotPostQuantum: Story = {
+  args: { initialKind: "transparent" },
+  play: async () => {
+    await userEvent.click(await button("Why not post-quantum?"));
+    await expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "Watch-only wallets cannot create post-quantum transparent addresses.",
+    );
+  },
+};
+
 export const ImportInstead: Story = {
   args: { initialKind: "transparent" },
   play: async ({ args }) => {
-    await userEvent.click(await button("Import"));
+    await userEvent.click(await button(/^Import post-quantum/));
     await expect(args.onImport).toHaveBeenCalled();
   },
 };
@@ -57,7 +67,7 @@ export const ImportInstead: Story = {
 export const LegacyAnyway: Story = {
   play: async ({ args }) => {
     await userEvent.click(await button("Transparent"));
-    await userEvent.click(await button("I understand, use legacy"));
+    await userEvent.click(await button(/^I understand, use legacy/));
     await waitFor(() =>
       expect(screen.getByLabelText("Address preview")).toHaveTextContent(
         "t1cVB6GGQk…SRrRgyYk",

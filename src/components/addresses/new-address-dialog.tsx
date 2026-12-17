@@ -1,5 +1,10 @@
-import { useId, useState } from "react";
-import { IconArrowLeft, IconPlus } from "@tabler/icons-react";
+import { type ReactNode, useId, useState } from "react";
+import {
+  IconChevronRight,
+  IconDownload,
+  IconHistory,
+  IconPlus,
+} from "@tabler/icons-react";
 import { Segmented } from "@/components/app/segmented/segmented";
 import {
   AlertDialog,
@@ -8,7 +13,7 @@ import {
   AlertDialogFooter,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog/alert-dialog";
-import { Button } from "@/components/ui/button/button";
+import { Button, keyClass } from "@/components/ui/button/button";
 import { DiscreetValue } from "@/components/ui/discreet-value/discreet-value";
 import { Input } from "@/components/ui/input/input";
 import { Label } from "@/components/ui/label/label";
@@ -30,6 +35,7 @@ import type {
 } from "@/lib/ipc";
 import { AddressPlate } from "./address-plate";
 import { Crossfade } from "./crossfade";
+import { HelpTip } from "./help-tip";
 import { KIND_LABEL } from "./address-text";
 
 export function NewAddressButton({ onClick }: { onClick: () => void }) {
@@ -64,36 +70,32 @@ const FORMATS: Record<AddressKind, { value: Format; label: string }[]> = {
   ],
 };
 
-function CautionSign() {
-  const fill = useId();
+function Choice({
+  main = false,
+  icon,
+  title,
+  text,
+  onClick,
+}: {
+  main?: boolean;
+  icon: ReactNode;
+  title: string;
+  text: string;
+  onClick: () => void;
+}) {
   return (
-    <svg
-      aria-hidden
-      viewBox="0 0 48 48"
-      className="size-12 drop-shadow-lg"
-      fill="none"
+    <button
+      type="button"
+      onClick={onClick}
+      className={`address-choice ${main ? keyClass : ""}`}
     >
-      <defs>
-        <linearGradient id={fill} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#ffe14d" />
-          <stop offset="1" stopColor="#ffb300" />
-        </linearGradient>
-      </defs>
-      <path
-        d="M24 9.5 41.5 39h-35z"
-        fill={`url(#${fill})`}
-        stroke={`url(#${fill})`}
-        strokeWidth="7"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M24 18.5v11"
-        stroke="#1c1c1e"
-        strokeWidth="3.8"
-        strokeLinecap="round"
-      />
-      <circle cx="24" cy="36" r="2.3" fill="#1c1c1e" />
-    </svg>
+      {icon}
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="text-sm font-semibold">{title}</span>
+        <span className="text-xs">{text}</span>
+      </span>
+      <IconChevronRight aria-hidden className="address-choice-chevron" />
+    </button>
   );
 }
 
@@ -170,10 +172,17 @@ export function NewAddressDialog({
         onOverlayClick={() => onOpenChange(false)}
       >
         <span aria-hidden className="address-surface-texture" />
-        <div inert={gated} className="relative flex flex-col gap-6">
-          <AlertDialogTitle className="text-center">
-            New address
-          </AlertDialogTitle>
+        <div className="relative flex flex-col gap-6">
+          <div className="flex h-7 items-center justify-between">
+            <AlertDialogTitle>New address</AlertDialogTitle>
+            {gated && (
+              <HelpTip label="Why not post-quantum?">
+                Watch-only wallets cannot create post-quantum transparent
+                addresses. You need a spending authority/seed (the mnemonic) to
+                generate one.
+              </HelpTip>
+            )}
+          </div>
 
           <Segmented
             tone="neutral"
@@ -182,104 +191,95 @@ export function NewAddressDialog({
             options={KINDS}
           />
 
-          <AddressPlate blank={!next}>
-            <output aria-label="Address preview">
-              <Crossfade
-                id={next ?? (previewing ? "loading" : "blank")}
-                late={!next && previewing}
-              >
-                {next ? (
-                  <span className="font-mono text-base">
-                    <Engraving address={next} />
-                  </span>
-                ) : previewing ? (
-                  <Mirage size={40} label="Loading the address" />
-                ) : (
-                  preview && "Not supported for this wallet"
-                )}
-              </Crossfade>
-            </output>
-          </AddressPlate>
-
-          <div className="flex h-9 items-center justify-between">
-            <Label htmlFor={formatId}>Format</Label>
-            <Select
-              value={format}
-              onValueChange={(picked: Format) => setFormat(picked)}
+          <div className="grid">
+            <div
+              inert={gated}
+              data-out={gated}
+              className="address-new-pane address-new-form"
             >
-              <SelectTrigger
-                id={formatId}
-                className="border-0 bg-transparent! pr-0 shadow-none"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent position="popper" align="end" className="z-80">
-                {FORMATS[kind].map((f) => (
-                  <SelectItem key={f.value} value={f.value}>
-                    {f.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+              <AddressPlate blank={!next}>
+                <output aria-label="Address preview">
+                  <Crossfade
+                    id={next ?? (previewing ? "loading" : "blank")}
+                    late={!next && previewing}
+                  >
+                    {next ? (
+                      <span className="font-mono text-base">
+                        <Engraving address={next} />
+                      </span>
+                    ) : previewing ? (
+                      <Mirage size={40} label="Loading the address" />
+                    ) : (
+                      preview && "Not supported for this wallet"
+                    )}
+                  </Crossfade>
+                </output>
+              </AddressPlate>
 
-          <div className="flex flex-col gap-2">
-            <Label htmlFor={labelId}>Label</Label>
-            <Input
-              id={labelId}
-              value={label}
-              autoFocus
-              className="address-new-field"
-              onChange={(e) => setLabel(e.target.value)}
-            />
-          </div>
+              <div className="flex h-9 items-center justify-between">
+                <Label htmlFor={formatId}>Format</Label>
+                <Select
+                  value={format}
+                  onValueChange={(picked: Format) => setFormat(picked)}
+                >
+                  <SelectTrigger
+                    id={formatId}
+                    className="border-0 bg-transparent! pr-0 shadow-none"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent position="popper" align="end" className="z-80">
+                    {FORMATS[kind].map((f) => (
+                      <SelectItem key={f.value} value={f.value}>
+                        {f.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
 
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <Button
-              disabled={busy || (preview !== null && !next)}
-              onClick={() => void create()}
-            >
-              Create
-            </Button>
-          </AlertDialogFooter>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor={labelId}>Label</Label>
+                <Input
+                  id={labelId}
+                  value={label}
+                  autoFocus
+                  className="address-new-field"
+                  onChange={(e) => setLabel(e.target.value)}
+                />
+              </div>
+
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <Button
+                  disabled={busy || (preview !== null && !next)}
+                  onClick={() => void create()}
+                >
+                  Create
+                </Button>
+              </AlertDialogFooter>
+            </div>
+
+            {gated && (
+              <div className="address-new-pane address-new-choices">
+                <Choice
+                  main
+                  icon={<IconDownload aria-hidden stroke={1.6} />}
+                  title="Import post-quantum"
+                  text="Made by your spending wallet"
+                  onClick={onImport}
+                />
+                <Choice
+                  icon={<IconHistory aria-hidden stroke={1.6} />}
+                  title="I understand, use legacy"
+                  text="Not post-quantum secure"
+                  onClick={() => setAccepted(true)}
+                />
+                <AlertDialogCancel className="mt-4">Cancel</AlertDialogCancel>
+              </div>
+            )}
+          </div>
         </div>
-
-        {kind === "transparent" && (
-          <section
-            inert={!gated}
-            aria-labelledby={`${labelId}-notice`}
-            className="address-new-cover"
-          >
-            <span aria-hidden className="address-surface-texture" />
-            <button
-              type="button"
-              aria-label="Back to shielded"
-              onClick={() => pickKind("unified")}
-              className="relative -m-2 flex size-8 items-center justify-center rounded-full opacity-60 transition duration-150 ease-out hover:bg-white/5 hover:opacity-100 active:scale-95"
-            >
-              <IconArrowLeft className="size-4" />
-            </button>
-            <div className="relative flex flex-1 flex-col items-center justify-center text-center">
-              <CautionSign />
-              <h3
-                id={`${labelId}-notice`}
-                className="mt-5 font-heading text-base font-semibold"
-              >
-                No post-quantum addresses here
-              </h3>
-              <p className="mt-2 text-sm leading-relaxed text-balance text-muted-foreground">
-                This wallet can't make them. Import one instead.
-              </p>
-            </div>
-            <div className="relative flex flex-col gap-2">
-              <Button onClick={onImport}>Import</Button>
-              <Button variant="ghost" onClick={() => setAccepted(true)}>
-                I understand, use legacy
-              </Button>
-            </div>
-          </section>
-        )}
       </AlertDialogContent>
     </AlertDialog>
   );

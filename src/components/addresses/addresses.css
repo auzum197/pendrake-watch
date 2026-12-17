@@ -390,40 +390,90 @@
   border-radius: inherit;
 }
 
-.address-new-cover {
-  position: absolute;
-  inset: 0;
-  z-index: 10;
+.address-new-pane {
+  grid-area: 1 / 1;
   display: flex;
   flex-direction: column;
-  padding: 1.5rem;
-  border-radius: inherit;
-  background: #0a0a0c;
+}
+
+.address-new-form {
+  gap: 1.5rem;
+  transition: opacity 200ms var(--ease-out-soft);
+}
+
+.address-new-form[data-out="true"] {
+  opacity: 0;
+  transition-duration: 120ms;
+}
+
+.address-new-choices {
+  gap: 0.5rem;
   transition:
     opacity 200ms var(--ease-out-soft),
-    scale 200ms var(--ease-out-soft);
+    translate 200ms var(--ease-out-soft);
 
   @starting-style {
     opacity: 0;
+    translate: 0 6px;
   }
 }
 
-.address-new-cover[inert] {
-  opacity: 0;
+.address-choice {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.875rem;
+  border-radius: 1rem;
+  padding: 0 1rem;
+  text-align: left;
+  transition:
+    scale 120ms var(--ease-out-soft),
+    background-color 120ms ease;
+}
+
+.address-choice:not(.border-key-edge) {
+  border: 1px solid rgb(255 255 255 / 0.07);
+  background: rgb(255 255 255 / 0.05);
+}
+
+.address-choice:active {
   scale: 0.98;
-  pointer-events: none;
-  transition-duration: 150ms;
+}
+
+.address-choice:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
+.address-choice > svg {
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: none;
+}
+
+.address-choice > .address-choice-chevron {
+  width: 1rem;
+  height: 1rem;
+  margin-left: auto;
+  opacity: 0.6;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .address-choice:not(.border-key-edge):hover {
+    background: rgb(255 255 255 / 0.09);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .address-new-cover[inert] {
+  .address-new-choices {
+    @starting-style {
+      translate: 0 0;
+    }
+  }
+
+  .address-choice:active {
     scale: 1;
   }
-}
-
-[data-slot="alert-dialog-overlay"]:has(+ .address-new-dialog) {
-  background: rgb(0 0 0 / 0.45);
-  backdrop-filter: blur(4px);
 }
 
 .address-new-field {
