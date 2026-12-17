@@ -12,25 +12,6 @@
         "description": "",
         "jsDocTags": {},
         "props": {
-          "children": {
-            "name": "children",
-            "required": false,
-            "type": {
-              "name": "ReactNode"
-            },
-            "description": "",
-            "defaultValue": null,
-            "parent": {
-              "name": "DialogProps",
-              "fileName": "node_modules/.pnpm/@radix-ui+react-dialog@1.1.15_@types+react-dom@19.2.3_@types+react@19.2.16__@types+reac_f42d365d769e011fd07c612bc3dd5c69/node_modules/@radix-ui/react-dialog/dist/index.d.mts"
-            },
-            "declarations": [
-              {
-                "name": "DialogProps",
-                "fileName": "node_modules/.pnpm/@radix-ui+react-dialog@1.1.15_@types+react-dom@19.2.3_@types+react@19.2.16__@types+reac_f42d365d769e011fd07c612bc3dd5c69/node_modules/@radix-ui/react-dialog/dist/index.d.mts"
-              }
-            ]
-          },
           "open": {
             "name": "open",
             "required": false,
@@ -69,6 +50,25 @@
               }
             ]
           },
+          "children": {
+            "name": "children",
+            "required": false,
+            "type": {
+              "name": "ReactNode"
+            },
+            "description": "",
+            "defaultValue": null,
+            "parent": {
+              "name": "DialogProps",
+              "fileName": "node_modules/.pnpm/@radix-ui+react-dialog@1.1.15_@types+react-dom@19.2.3_@types+react@19.2.16__@types+reac_f42d365d769e011fd07c612bc3dd5c69/node_modules/@radix-ui/react-dialog/dist/index.d.mts"
+            },
+            "declarations": [
+              {
+                "name": "DialogProps",
+                "fileName": "node_modules/.pnpm/@radix-ui+react-dialog@1.1.15_@types+react-dom@19.2.3_@types+react@19.2.16__@types+reac_f42d365d769e011fd07c612bc3dd5c69/node_modules/@radix-ui/react-dialog/dist/index.d.mts"
+              }
+            ]
+          },
           "defaultOpen": {
             "name": "defaultOpen",
             "required": false,
@@ -91,20 +91,6 @@
         }
       },
       "argTypes": {
-        "children": {
-          "name": "children",
-          "description": "",
-          "type": {
-            "required": false,
-            "name": "other",
-            "value": "ReactNode"
-          },
-          "table": {
-            "type": {
-              "summary": "ReactNode"
-            }
-          }
-        },
         "open": {
           "name": "open",
           "description": "",
@@ -129,6 +115,20 @@
           "table": {
             "type": {
               "summary": "(open: boolean) => void"
+            }
+          }
+        },
+        "children": {
+          "name": "children",
+          "description": "",
+          "type": {
+            "required": false,
+            "name": "other",
+            "value": "ReactNode"
+          },
+          "table": {
+            "type": {
+              "summary": "ReactNode"
             }
           }
         },
