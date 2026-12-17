@@ -38,6 +38,14 @@
             "message": "Could not generate snippet without component name."
           }
         },
+        "components-app-tx-list-tx-row--both-transparent": {
+          "id": "components-app-tx-list-tx-row--both-transparent",
+          "name": "Both Transparent",
+          "error": {
+            "name": "Error",
+            "message": "Could not generate snippet without component name."
+          }
+        },
         "components-app-tx-list-tx-row--return-flash": {
           "id": "components-app-tx-list-tx-row--return-flash",
           "name": "Return Flash",
