@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button/button";
 import { DiscreetValue } from "@/components/ui/discreet-value/discreet-value";
 import { Input } from "@/components/ui/input/input";
 import { Label } from "@/components/ui/label/label";
+import { Mirage } from "@/components/ui/mirage/mirage";
 import {
   Select,
   SelectContent,
@@ -112,6 +113,7 @@ export function NewAddressDialog({
   open,
   initialKind,
   preview,
+  previewing,
   onOpenChange,
   onImport,
   onCreate,
@@ -119,6 +121,7 @@ export function NewAddressDialog({
   open: boolean;
   initialKind: AddressKind;
   preview: AddressPreview | null;
+  previewing: boolean;
   onOpenChange: (open: boolean) => void;
   onImport: () => void;
   onCreate: (spec: NewAddress) => Promise<void>;
@@ -181,6 +184,12 @@ export function NewAddressDialog({
                 <span className="font-mono text-base">
                   <Engraving address={next} />
                 </span>
+              ) : previewing ? (
+                <Mirage
+                  size={40}
+                  label="Loading the address"
+                  className="address-plate-loading"
+                />
               ) : (
                 preview && "Not supported for this wallet"
               )}

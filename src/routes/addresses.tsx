@@ -32,6 +32,7 @@ export function AddressesPage() {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [creating, setCreating] = useState(false);
   const [preview, setPreview] = useState<AddressPreview | null>(null);
+  const [previewing, setPreviewing] = useState(false);
 
   const listed = addresses.filter((a) => a.kind === kind);
   const selected = listed.find((a) => a.id === search.address) ?? null;
@@ -53,11 +54,14 @@ export function AddressesPage() {
 
   async function startCreating() {
     setPreview(null);
+    setPreviewing(true);
     setCreating(true);
     try {
       setPreview(await previewAddress());
     } catch (e) {
       appToast.error("Couldn't preview the address", String(e));
+    } finally {
+      setPreviewing(false);
     }
   }
 
@@ -123,6 +127,7 @@ export function AddressesPage() {
         open={creating}
         initialKind={kind}
         preview={preview}
+        previewing={previewing}
         onImport={() =>
           void navigate({ to: "/onboarding", search: { mode: "add" } })
         }

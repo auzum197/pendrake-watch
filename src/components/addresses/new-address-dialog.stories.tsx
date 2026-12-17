@@ -13,6 +13,7 @@ const meta = {
       transparent: "t1cVB6GGQkGaKYeAjGyMZ3wrTnvSRrRgyYk",
       tex: "tex1s2rt77ggv6q989lr49rkgzmh5slsksa9khdgte",
     },
+    previewing: false,
     onOpenChange: fn(),
     onImport: fn(),
     onCreate: fn(async () => {}),
@@ -33,6 +34,15 @@ export const Shielded: Story = {
       revision: "r2",
       label: "",
     });
+  },
+};
+
+export const Loading: Story = {
+  args: { preview: null, previewing: true },
+  play: async () => {
+    await expect(
+      await screen.findByRole("status", { name: "Loading the address" }),
+    ).toBeInTheDocument();
   },
 };
 
