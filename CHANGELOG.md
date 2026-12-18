@@ -1,5 +1,15 @@
 # Pendrake Watch — Update log
 
+## 2026-12-18: transactions of one block in chain sequence
+
+A send to a TEX address is two transactions in one block. The first moves the funds to a transparent address of the Wallet, and the second pays the TEX address from it. The list showed them in either sequence, because two transactions of one block were sorted by txid. They now follow the sequence of the block, and a transaction that the block data of the Indexer leaves out sorts after the transaction it spends from.
+
+Pendrake moved to the ekdromos release that has this sort. That release no longer gives out the lock of the wallet, so the daemon reads everything through the public client methods. The payments of a shielded address come from the unified address that each note pays, and the inputs and outputs of each Pool come with the summary of the transaction. The Pools that a transaction touches beyond the Wallet's own notes are now listed as Sapling, Orchard, Ironwood.
+
+The wallet file layout is now 44. Layouts 41 to 43 are still read, but an earlier Pendrake cannot open a file that this version has written. Each Wallet keeps its own file.
+
+---
+
 ## 2026-12-17: transaction page and note timeline
 
 The transaction page was rebuilt. A Pools tile shows where the value went and in which direction, with the amount, the recipients, the date, the block and the txid below it. Those stay in place for both tabs. Overview has the memos, the fee, the total and the value at the time. Notes draws each note the transaction consumed and created as a line into one small square. A click on an input opens the transaction that made it.

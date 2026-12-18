@@ -37,7 +37,6 @@ use pepper_sync::config::{
     PerformanceLevel, SyncConfig, TransparentAddressDiscovery, UnrecognizedBundlePolicy,
 };
 use pepper_sync::events::{ScanTiming, SequencedSyncEvent, SyncEvent as LibSyncEvent};
-use zcash_keys::keys::UnifiedFullViewingKey;
 use zcash_primitives::transaction::TxId;
 use zcash_protocol::consensus::{BlockHeight, NetworkUpgrade, Parameters};
 use zcash_protocol::value::Zatoshis;
@@ -53,16 +52,15 @@ use ekdromos::wallet::error::KeyError;
 use ekdromos::wallet::keys::unified::{
     default_encoding, encode_unified_address, ReceiverSelection, Revision, WalletUnifiedAddressId,
 };
+use ekdromos::wallet::keys::WalletId;
 use ekdromos::wallet::output::SpendStatus;
 use ekdromos::wallet::summary::data::{
-    Scope, SendType, TransactionKind, TransactionSummaries, TransactionSummary, WalletPool,
+    NoteSummaries, Scope, SendType, TransactionKind, TransactionSummaries, TransactionSummary,
+    WalletPool,
 };
 use ekdromos::wallet::WalletSettings;
-use pepper_sync::keys::transparent::{encode_address, TransparentScope};
-use pepper_sync::wallet::{
-    IronwoodNote, NoteInterface, OrchardNote, OutputInterface, SaplingNote, TransparentCoin,
-    WalletTransaction,
-};
+use pepper_sync::keys::transparent::TransparentScope;
+use pepper_sync::wallet::{IronwoodNote, OrchardNote, SaplingNote};
 use zeroize::Zeroizing;
 use zip32::AccountId;
 
@@ -1033,37 +1031,44 @@ impl WalletService {
     /// assigned over the returned order, so it is a stable row number for the
     /// default sort, not a wallet-internal id.
     async fn collect_notes(&self, w: &LoadedWallet) -> Vec<WalletNote> {
-        // Clone the wallet handle out from under the client Mutex before any
-        // wallet await: the sync loop's poll arm takes the same Mutex every
-        // second, so holding it while queued behind the wallet lock would stall
-        // the round too.
-        let wallet = {
-            let guard = w.client.lock().await;
-            match guard.as_ref() {
-                Some(client) => Arc::clone(client.wallet()),
-                None => return Vec::new(),
-            }
+        // The client Mutex is held across the wallet reads, since the client no
+        // longer hands out its lock. The sync loop's poll arm takes the same Mutex
+        // every second, so the deadline also bounds how long this can stall it.
+        let guard = w.client.lock().await;
+        let Some(client) = guard.as_ref() else {
+            return Vec::new();
         };
-
-        let Ok(wallet) = tokio::time::timeout(NOTES_READ_TIMEOUT, wallet.read()).await else {
+        let reads = async {
+            (
+                client.transaction_summaries(false).await,
+                client.note_summaries::<IronwoodNote>(true).await,
+                client.note_summaries::<OrchardNote>(true).await,
+                client.note_summaries::<SaplingNote>(true).await,
+                client.coin_summaries(true).await,
+            )
+        };
+        let Ok((summaries, ironwood, orchard, sapling, coins)) =
+            tokio::time::timeout(NOTES_READ_TIMEOUT, reads).await
+        else {
             tracing::debug!("wallet lock busy past the notes deadline, serving the cached list");
             return w.notes.read().await.clone();
         };
+        drop(guard);
 
         // Authoritative txid -> confirmed block, so a note can report the time of the
         // block it landed in and a note spent by transaction X the block X landed in.
         // An in-flight spend's transaction isn't confirmed yet, so it's absent here
         // and the note's spent height and time stay null.
-        let blocks: HashMap<String, ConfirmedBlock> = wallet
-            .wallet_transactions
-            .values()
+        let blocks: HashMap<String, ConfirmedBlock> = summaries
+            .iter()
+            .flat_map(|summaries| summaries.iter())
             .filter_map(|tx| {
-                tx.status().get_confirmed_height().map(|h| {
+                tx.status.get_confirmed_height().map(|h| {
                     (
-                        tx.txid().to_string(),
+                        tx.txid.to_string(),
                         ConfirmedBlock {
                             height: u32::from(h),
-                            time: u64::from(tx.datetime()),
+                            time: u64::from(tx.datetime),
                         },
                     )
                 })
@@ -1084,7 +1089,7 @@ impl WalletService {
                 &blocks,
             ));
         };
-        for n in wallet.note_summaries::<IronwoodNote>(true).iter() {
+        for n in ironwood.iter() {
             push(
                 Pool::Ironwood,
                 n.value,
@@ -1095,7 +1100,7 @@ impl WalletService {
                 matches!(n.scope, Scope::Internal),
             );
         }
-        for n in wallet.note_summaries::<OrchardNote>(true).iter() {
+        for n in orchard.iter() {
             push(
                 Pool::Orchard,
                 n.value,
@@ -1106,7 +1111,7 @@ impl WalletService {
                 matches!(n.scope, Scope::Internal),
             );
         }
-        for n in wallet.note_summaries::<SaplingNote>(true).iter() {
+        for n in sapling.iter() {
             push(
                 Pool::Sapling,
                 n.value,
@@ -1117,7 +1122,7 @@ impl WalletService {
                 matches!(n.scope, Scope::Internal),
             );
         }
-        for c in wallet.coin_summaries(true) {
+        for c in coins {
             push(
                 Pool::Transparent,
                 c.value,
@@ -1128,8 +1133,6 @@ impl WalletService {
                 matches!(c.scope, TransparentScope::Internal),
             );
         }
-        drop(wallet);
-
         *w.notes.write().await = notes.clone();
         notes
     }
@@ -1143,17 +1146,13 @@ impl WalletService {
         let guard = w.client.lock().await;
         let Some(client) = guard.as_ref() else { return };
 
-        if let Ok(summaries) = client.transaction_summaries(true).await {
-            let spends = spends_by_tx(&summaries);
-            let wallet = client.wallet().read().await;
-            let mut counts: HashMap<TxId, Vec<PoolCount>> = wallet
-                .wallet_transactions
-                .values()
-                .map(|tx| (tx.txid(), pool_counts(tx)))
-                .collect();
-            let ironwood = wallet.note_summaries::<IronwoodNote>(true);
-            let orchard = wallet.note_summaries::<OrchardNote>(true);
-            let sapling = wallet.note_summaries::<SaplingNote>(true);
+        let summaries = client.transaction_summaries(true).await.ok();
+        let ironwood = client.note_summaries::<IronwoodNote>(true).await;
+        let orchard = client.note_summaries::<OrchardNote>(true).await;
+        let sapling = client.note_summaries::<SaplingNote>(true).await;
+        let coins = client.coin_summaries(true).await;
+        if let Some(summaries) = &summaries {
+            let spends = spends_by_tx(summaries);
             let change: HashSet<(TxId, Pool, u32)> = [
                 (Pool::Ironwood, &ironwood),
                 (Pool::Orchard, &orchard),
@@ -1167,20 +1166,17 @@ impl WalletService {
                     .map(move |n| (n.txid, pool, n.output_index))
             })
             .chain(
-                wallet
-                    .coin_summaries(true)
+                coins
                     .iter()
                     .filter(|c| matches!(c.scope, TransparentScope::Internal))
                     .map(|c| (c.txid, Pool::Transparent, c.output_index)),
             )
             .collect();
-            drop(wallet);
             *w.txs.write().await = summaries
                 .iter()
                 .map(|s| {
                     let tx = map_tx(s, &spends, &client.chain_type());
                     Tx {
-                        counts: counts.remove(&s.txid).unwrap_or_default(),
                         notes: own_once(tx.notes, |pool, index| {
                             change.contains(&(s.txid, pool, index))
                         }),
@@ -1198,68 +1194,52 @@ impl WalletService {
         let chain = client.chain_type();
         let sapling_closes_at = chain.activation_height(NetworkUpgrade::Nu8).map(u32::from);
         let named = w.meta.read().await.addresses.clone();
+        let addresses = client.transparent_addresses().await;
+        let unified = client.unified_addresses().await;
         let addrs = {
-            let wallet = client.wallet().read().await;
-            let times: HashMap<TxId, u64> = wallet
-                .wallet_transactions
-                .values()
-                .filter(|tx| tx.status().get_confirmed_height().is_some())
-                .map(|tx| (tx.txid(), u64::from(tx.datetime())))
+            let times: HashMap<TxId, u64> = summaries
+                .iter()
+                .flat_map(|summaries| summaries.iter())
+                .filter(|tx| tx.status.get_confirmed_height().is_some())
+                .map(|tx| (tx.txid, u64::from(tx.datetime)))
                 .collect();
             let time = |txid: TxId| times.get(&txid).copied();
-            let orchard: Vec<_> = wallet
-                .wallet_outputs::<OrchardNote>()
-                .into_iter()
-                .map(|n| Receipt {
-                    recipient: n.note().recipient().to_raw_address_bytes(),
-                    txid: n.output_id().txid().to_string(),
-                    time: time(n.output_id().txid()),
-                })
-                .chain(
-                    wallet
-                        .wallet_outputs::<IronwoodNote>()
-                        .into_iter()
-                        .map(|n| Receipt {
-                            recipient: n.note().recipient().to_raw_address_bytes(),
-                            txid: n.output_id().txid().to_string(),
-                            time: time(n.output_id().txid()),
-                        }),
-                )
-                .collect();
-            let sapling: Vec<_> = wallet
-                .wallet_outputs::<SaplingNote>()
-                .into_iter()
-                .map(|n| Receipt {
-                    recipient: n.note().recipient().to_bytes(),
-                    txid: n.output_id().txid().to_string(),
-                    time: time(n.output_id().txid()),
-                })
-                .collect();
-            let coins: Vec<_> = wallet
-                .wallet_outputs::<TransparentCoin>()
+            let receipts = |notes: &NoteSummaries| {
+                notes
+                    .iter()
+                    .filter_map(|n| {
+                        Some(Receipt {
+                            recipient: n.address_id?,
+                            txid: n.txid.to_string(),
+                            time: time(n.txid),
+                        })
+                    })
+                    .collect::<Vec<_>>()
+            };
+            let mut orchard = receipts(&orchard);
+            orchard.extend(receipts(&ironwood));
+            let sapling = receipts(&sapling);
+            let coins: Vec<_> = coins
                 .into_iter()
                 .map(|c| Receipt {
-                    recipient: c.address().to_string(),
-                    txid: c.output_id().txid().to_string(),
-                    time: time(c.output_id().txid()),
+                    recipient: (c.scope, c.address_index),
+                    txid: c.txid.to_string(),
+                    time: time(c.txid),
                 })
                 .collect();
-            let shielded = wallet
-                .unified_addresses()
-                .into_iter()
-                .filter_map(|(id, ua)| match id {
-                    WalletUnifiedAddressId::Shielded(id) => Some((id, ua)),
-                    WalletUnifiedAddressId::PqTransparent(_) => None,
-                });
+            let shielded = unified.into_iter().filter_map(|(id, ua)| match id {
+                WalletUnifiedAddressId::Shielded(id) => Some((id, ua)),
+                WalletUnifiedAddressId::PqTransparent(_) => None,
+            });
             let unified = shielded.map(|(id, ua)| {
                 let receivers = ua.address();
                 let tallies = [
                     receivers
                         .orchard()
-                        .map(|r| tally(Pool::Orchard, &r.to_raw_address_bytes(), &orchard)),
-                    receivers.sapling().map(|r| {
-                        tally(Pool::Sapling, &r.to_bytes(), &sapling).closing_at(sapling_closes_at)
-                    }),
+                        .map(|_| tally(Pool::Orchard, &id, &orchard)),
+                    receivers
+                        .sapling()
+                        .map(|_| tally(Pool::Sapling, &id, &sapling).closing_at(sapling_closes_at)),
                 ];
                 let id = address_id(AddressKind::Unified, id.address_index);
                 let meta = named.get(&id);
@@ -1271,19 +1251,23 @@ impl WalletService {
                     tallies.into_iter().flatten().collect(),
                 )
             });
-            let transparent = wallet
-                .transparent_addresses()
+            let transparent = addresses
                 .iter()
                 .filter(|(id, _)| id.scope() == TransparentScope::External)
                 .map(|(id, address)| {
-                    let id = address_id(AddressKind::Transparent, id.address_index().index());
+                    let index = id.address_index().index();
+                    let id = address_id(AddressKind::Transparent, index);
                     let meta = named.get(&id);
                     address_row(
                         AddressKind::Transparent,
                         id,
                         address.clone(),
                         meta,
-                        vec![tally(Pool::Transparent, address, &coins)],
+                        vec![tally(
+                            Pool::Transparent,
+                            &(TransparentScope::External, index),
+                            &coins,
+                        )],
                     )
                 });
             unified.chain(transparent).collect()
@@ -1329,14 +1313,15 @@ impl WalletService {
             .as_ref()
             .ok_or_else(|| anyhow!("this Wallet is not open"))?;
         let chain = client.chain_type();
-        let wallet = client.wallet().read().await;
-        let keys = wallet
-            .unified_key_store
-            .get(&AccountId::ZERO)
-            .ok_or_else(|| anyhow!("this Wallet has no keys"))?;
+        let keys = client
+            .wallet(WalletId::FIRST)
+            .export()
+            .await
+            .map_err(|e| anyhow!("this Wallet has no keys: {e}"))?;
 
-        let unused = wallet
+        let unused = client
             .unified_addresses()
+            .await
             .into_keys()
             .filter_map(|id| match id {
                 WalletUnifiedAddressId::Shielded(id) => Some(id.address_index + 1),
@@ -1345,26 +1330,24 @@ impl WalletService {
             .max()
             .unwrap_or(0);
         let unified = keys
-            .find_unified_address(unused, ReceiverSelection::orchard_only())
-            .ok()
-            .map(|(_, ua)| ua);
+            .derive_unified_address(AccountId::ZERO, unused, ReceiverSelection::orchard_only())
+            .ok();
 
-        let newest = wallet
-            .transparent_addresses()
+        let addresses = client.transparent_addresses().await;
+        let newest = addresses
             .iter()
             .filter(|(id, _)| id.scope() == TransparentScope::External)
             .max_by_key(|(id, _)| id.address_index());
         let transparent = match newest {
             Some((id, address)) => {
-                let paid = wallet
-                    .wallet_outputs::<TransparentCoin>()
-                    .iter()
-                    .any(|coin| coin.address() == address);
+                let index = id.address_index().index();
+                let paid = client.coin_summaries(true).await.iter().any(|coin| {
+                    coin.scope == TransparentScope::External && coin.address_index == index
+                });
                 if paid {
-                    id.address_index()
-                        .next()
-                        .and_then(|next| keys.generate_transparent_address(next, id.scope()).ok())
-                        .map(|next| encode_address(&chain, next))
+                    index.checked_add(1).and_then(|next| {
+                        keys.derive_transparent_address(AccountId::ZERO, next).ok()
+                    })
                 } else {
                     Some(address.clone())
                 }
@@ -1948,26 +1931,17 @@ impl WalletService {
             return Err(anyhow!("passphrase does not match"));
         }
         let w = self.wallet(id).await?;
-        // Clone the wallet handle out from under the client Mutex before awaiting the
-        // wallet lock: the sync loop takes the same Mutex every second (see
-        // `collect_notes`). The wait itself is unbounded, since export is a one-shot
-        // the user asked for and a stale answer is not an option.
-        let (wallet, chain) = {
-            let guard = w.client.lock().await;
-            let client = guard
-                .as_ref()
-                .ok_or_else(|| anyhow!("wallet {id} is not open"))?;
-            (Arc::clone(client.wallet()), client.chain_type())
-        };
-        let store = wallet.read().await;
-        let key_store = store
-            .unified_key_store
-            .get(&AccountId::ZERO)
-            .ok_or_else(|| anyhow!("wallet {id} has no account 0"))?;
-        let ufvk = UnifiedFullViewingKey::try_from(key_store)
-            .map_err(|e| anyhow!("wallet {id} holds no viewing key: {e}"))?;
-        ufvk.encode(&chain)
-            .map_err(|e| anyhow!("wallet {id} holds a viewing key with no encoding: {e}"))
+        // The wait is unbounded, since export is a one-shot the user asked for and a
+        // stale answer is not an option.
+        let guard = w.client.lock().await;
+        let client = guard
+            .as_ref()
+            .ok_or_else(|| anyhow!("wallet {id} is not open"))?;
+        client
+            .wallet(WalletId::FIRST)
+            .viewing_key(AccountId::ZERO)
+            .await
+            .map_err(|e| anyhow!("wallet {id} holds no viewing key: {e}"))
     }
 
     /// Arm the GUI session lock without disturbing the open Wallets. Sign Out calls
@@ -2532,6 +2506,7 @@ impl WalletService {
             }
             // Advisory scheduler snapshot. The round view tracks batches, not ranges.
             LibSyncEvent::ScanPlanUpdated { .. } => {}
+            LibSyncEvent::WalletScanned { .. } => {}
         }
     }
 
@@ -2541,20 +2516,12 @@ impl WalletService {
     async fn on_tx_discovered(&self, w: &LoadedWallet, txid: TxId) {
         // Fetch the summary and refreshed balance under one client lock. Funds
         // changed, so the cached balance is updated alongside.
-        let (summary, counts, bal) = {
+        let (summary, bal) = {
             let guard = w.client.lock().await;
             let Some(client) = guard.as_ref() else { return };
             let summary = client.transaction_summary(txid).await.ok().flatten();
-            let counts = client
-                .wallet()
-                .read()
-                .await
-                .wallet_transactions
-                .get(&txid)
-                .map(pool_counts)
-                .unwrap_or_default();
             let bal = client.account_balance(AccountId::ZERO).await.ok();
-            (summary, counts, bal)
+            (summary, bal)
         };
         if let Some(bal) = bal {
             *w.balance.write().await = Some(map_balance(&bal));
@@ -2563,20 +2530,14 @@ impl WalletService {
         // or the GUI's own refetch picks it up.
         let Some(summary) = summary else { return };
 
-        self.on_tx_summary(w, txid, &summary, counts).await;
+        self.on_tx_summary(w, txid, &summary).await;
     }
 
     /// Handle an already-fetched summary: kind detection, cache upsert, event
     /// broadcast, and the per-transaction toast. Split from `on_tx_discovered` so the
     /// field extraction and downstream wiring run without a live client (the caller
     /// owns fetching the summary and refreshing the balance).
-    async fn on_tx_summary(
-        &self,
-        w: &LoadedWallet,
-        txid: TxId,
-        summary: &TransactionSummary,
-        counts: Vec<PoolCount>,
-    ) {
+    async fn on_tx_summary(&self, w: &LoadedWallet, txid: TxId, summary: &TransactionSummary) {
         let txid = txid.to_string();
         let received = matches!(summary.kind, TransactionKind::Received);
         let kind = if received {
@@ -2597,7 +2558,6 @@ impl WalletService {
             // end of the round. Falls back to gained-only when the fee is unknown.
             let chain = chain_of(w.meta.read().await.network);
             let mut tx = map_tx(summary, &HashMap::new(), &chain);
-            tx.counts = counts;
             if let Some(delta) = summary.balance_delta() {
                 tx.net_zat = delta.to_string();
             }
@@ -2699,8 +2659,7 @@ impl WalletService {
     async fn reconcile(&self, w: &LoadedWallet, view: &mut RoundView) {
         let guard = w.client.lock().await;
         if let Some(client) = guard.as_ref() {
-            let wallet = client.wallet().read().await;
-            if let Ok(status) = pepper_sync::sync_status(&*wallet).await {
+            if let Ok(status) = client.sync_status().await {
                 view.scanned_outputs = u64::from(
                     status.total_sapling_outputs_scanned
                         + status.total_orchard_outputs_scanned
@@ -2945,35 +2904,14 @@ fn spends_by_tx(summaries: &TransactionSummaries) -> HashMap<String, Spends> {
     spends
 }
 
-/// Count the inputs and outputs of the raw transaction in each Pool it touches.
-fn pool_counts(tx: &WalletTransaction) -> Vec<PoolCount> {
-    let raw = tx.transaction();
-    let (vin, vout) = raw
-        .transparent_bundle()
-        .map_or((0, 0), |b| (b.vin.len(), b.vout.len()));
-    let (pq_in, pq_out) = raw
-        .pq_parts()
-        .map_or((0, 0), |pq| (pq.inputs().len(), pq.outputs().len()));
-    let (spends, outputs) = raw.sapling_bundle().map_or((0, 0), |b| {
-        (b.shielded_spends().len(), b.shielded_outputs().len())
-    });
-    let orchard = raw.orchard_bundle().map_or(0, |b| b.actions().len());
-    let ironwood = raw.ironwood_bundle().map_or(0, |b| b.actions().len());
-    [
-        (Pool::Transparent, vin, vout),
-        (Pool::PqTransparent, pq_in, pq_out),
-        (Pool::Ironwood, ironwood, ironwood),
-        (Pool::Orchard, orchard, orchard),
-        (Pool::Sapling, spends, outputs),
-    ]
-    .into_iter()
-    .filter(|(_, inputs, outputs)| inputs + outputs > 0)
-    .map(|(pool, inputs, outputs)| PoolCount {
-        pool,
-        inputs: inputs as u32,
-        outputs: outputs as u32,
-    })
-    .collect()
+fn pool_of(pool: WalletPool) -> Pool {
+    match pool {
+        WalletPool::Transparent => Pool::Transparent,
+        WalletPool::PqTransparent => Pool::PqTransparent,
+        WalletPool::Sapling => Pool::Sapling,
+        WalletPool::Orchard => Pool::Orchard,
+        WalletPool::Ironwood => Pool::Ironwood,
+    }
 }
 
 fn map_tx(s: &TransactionSummary, spends: &HashMap<String, Spends>, chain: &ChainType) -> Tx {
@@ -3012,13 +2950,7 @@ fn map_tx(s: &TransactionSummary, spends: &HashMap<String, Spends>, chain: &Chai
             TransactionKind::Sent(SendType::PoolMove { .. }) => Some(SendKind::PoolMove),
         },
         moved_to: match s.kind {
-            TransactionKind::Sent(SendType::PoolMove { to }) => Some(match to {
-                WalletPool::Transparent => Pool::Transparent,
-                WalletPool::PqTransparent => Pool::PqTransparent,
-                WalletPool::Sapling => Pool::Sapling,
-                WalletPool::Orchard => Pool::Orchard,
-                WalletPool::Ironwood => Pool::Ironwood,
-            }),
+            TransactionKind::Sent(SendType::PoolMove { to }) => Some(pool_of(to)),
             _ => None,
         },
         value_zat: s.value.to_string(),
@@ -3032,7 +2964,15 @@ fn map_tx(s: &TransactionSummary, spends: &HashMap<String, Spends>, chain: &Chai
         notes: map_notes(s, chain),
         unrecognized: s.unrecognized.is_some(),
         inputs: spent.map(|spent| spent.inputs.clone()).unwrap_or_default(),
-        counts: Vec::new(),
+        counts: s
+            .pool_io
+            .iter()
+            .map(|io| PoolCount {
+                pool: pool_of(io.pool),
+                inputs: io.inputs as u32,
+                outputs: io.outputs as u32,
+            })
+            .collect(),
     }
 }
 
@@ -3459,7 +3399,6 @@ mod tests {
                 &w,
                 id,
                 &summary_at(0x11, TransactionKind::Received, 42_000_000, 120),
-                Vec::new(),
             )
             .await;
 
@@ -3500,7 +3439,6 @@ mod tests {
                 &w,
                 txid(0x22),
                 &summary_at(0x22, TransactionKind::Sent(SendType::Send), 7_000_000, 120),
-                Vec::new(),
             )
             .await;
 
@@ -3528,7 +3466,6 @@ mod tests {
                 &w,
                 id,
                 &summary_at(0x33, TransactionKind::Received, 42_000_000, 50),
-                Vec::new(),
             )
             .await;
 
@@ -3889,10 +3826,10 @@ mod tests {
     async fn opened_ufvk(wallet: &LoadedWallet) -> String {
         let guard = wallet.client.lock().await;
         let client = guard.as_ref().unwrap();
-        let store = client.wallet().read().await;
-        UnifiedFullViewingKey::try_from(&store.unified_key_store[&AccountId::ZERO])
-            .unwrap()
-            .encode(&client.chain_type())
+        client
+            .wallet(WalletId::FIRST)
+            .viewing_key(AccountId::ZERO)
+            .await
             .unwrap()
     }
 
@@ -4438,6 +4375,7 @@ mod tests {
             zip233_amount: 0,
             unrecognized: None,
             zec_price: None,
+            pool_io: vec![],
             ironwood_notes: vec![],
             orchard_notes: received
                 .into_iter()
