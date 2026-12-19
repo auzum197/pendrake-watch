@@ -1,5 +1,19 @@
 # Pendrake Watch — Update log
 
+## 2026-12-19: one wallet file per Network
+
+The Wallets of one Network now share one wallet file, `wallets/mainnet.dat` and its testnet and regtest siblings. Each Wallet used to have its own file and its own sync loop, so each one downloaded and scanned the same blocks. One loop per Network now scans each block once for all of them. The reasons are in docs/adr/0016.
+
+The files of an existing install are merged the first time Pendrake can read them, at start for a plaintext store and at unlock for an encrypted one. The merge keeps the scanned data, so no Wallet scans again from its Birthday. An old file that does not merge is left in place and its Wallet shows as Unavailable. An earlier Pendrake cannot read the new layout.
+
+The Indexer is now a setting of the Network. A change applies to every Wallet of that Network, also when it comes from the Indexer step of Add wallet.
+
+A Wallet that is added to a Network with synced Wallets is scanned on its own from its Birthday, and the others read as synced during that time. Rescan of one Wallet does not touch the scanned data of the others.
+
+Pendrake moved to the ekdromos release that has the merge of wallet files.
+
+---
+
 ## 2026-12-18: transactions of one block in chain sequence
 
 A send to a TEX address is two transactions in one block. The first moves the funds to a transparent address of the Wallet, and the second pays the TEX address from it. The list showed them in either sequence, because two transactions of one block were sorted by txid. They now follow the sequence of the block, and a transaction that the block data of the Indexer leaves out sorts after the transaction it spends from.

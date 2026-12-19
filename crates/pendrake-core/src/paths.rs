@@ -1,6 +1,6 @@
 //! Filesystem layout and persisted import metadata.
 //!
-//! Layout (multi-wallet ready):
+//! Layout:
 //!
 //! ```text
 //! $PENDRAKE_DATA_DIR/
@@ -9,17 +9,21 @@
 //!   price_cache.json      # shared; public ZEC/USD only
 //!   settings.json         # app-wide prefs (Discreet mode); shared
 //!   wallets/
+//!     mainnet.dat         # the ekdromos wallet file of every mainnet Wallet
+//!     testnet.dat
+//!     regtest.dat
 //!     <id>/
 //!       meta.json
-//!       wallet/
-//!         wallet.dat      # the ekdromos wallet file
 //!       notified.json     # per-wallet seen-set
 //! ```
 //!
-//! A legacy single-wallet tree (`meta.json` + `wallet/` at the data root) is
-//! migrated once into `wallets/<id>/` on startup. ekdromos owns the wallet file
-//! inside `wallet_dir`. `meta.json` is plaintext and holds nothing secret; the
-//! viewing key lives only inside the encrypted wallet file (docs/adr/0003).
+//! One ekdromos wallet file holds every Wallet of a Network (docs/adr/0016).
+//! Before that each Wallet had its own file at `wallets/<id>/wallet/wallet.dat`,
+//! and the wallet service merges those into the file of their Network the first
+//! time it opens them. A legacy single-wallet tree (`meta.json` + `wallet/` at
+//! the data root) is migrated once into `wallets/<id>/` on startup. `meta.json`
+//! is plaintext and holds nothing secret; the viewing key lives only inside the
+//! encrypted wallet file (docs/adr/0003).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -46,7 +50,7 @@ pub struct Paths {
     pub selected_id_file: PathBuf,
     /// Set when this `Paths` is scoped to a wallet via [`Self::for_wallet`].
     pub wallet_id: Option<String>,
-    /// Directory holding the scoped wallet's file.
+    /// Directory that held the scoped wallet's own file before docs/adr/0016.
     pub wallet_dir: PathBuf,
     pub meta_file: PathBuf,
     /// Txids already notified for this wallet.
@@ -95,7 +99,18 @@ impl Paths {
         }
     }
 
-    pub fn wallet_file(&self) -> PathBuf {
+    /// The ekdromos wallet file that holds every Wallet of `network`.
+    pub fn engine_file(&self, network: Network) -> PathBuf {
+        let name = match network {
+            Network::Mainnet => "mainnet",
+            Network::Testnet => "testnet",
+            Network::Regtest => "regtest",
+        };
+        self.wallets_dir.join(name).with_extension("dat")
+    }
+
+    /// The scoped wallet's own file from before docs/adr/0016.
+    pub fn legacy_wallet_file(&self) -> PathBuf {
         self.wallet_dir.join(WALLET_FILE_NAME)
     }
 
@@ -103,7 +118,7 @@ impl Paths {
     /// old default name. A file already at the current name is never replaced.
     pub fn migrate_wallet_file(&self) -> Result<()> {
         let legacy = self.wallet_dir.join(LEGACY_WALLET_FILE_NAME);
-        let file = self.wallet_file();
+        let file = self.legacy_wallet_file();
         if legacy.exists() && !file.exists() {
             std::fs::rename(&legacy, &file)
                 .with_context(|| format!("renaming {}", legacy.display()))?;
@@ -122,9 +137,10 @@ impl Paths {
             std::fs::set_permissions(&self.root, std::fs::Permissions::from_mode(0o700))
                 .with_context(|| format!("restricting data dir {}", self.root.display()))?;
         }
-        if self.wallet_id.is_some() {
-            std::fs::create_dir_all(&self.wallet_dir)
-                .with_context(|| format!("creating wallet dir {}", self.wallet_dir.display()))?;
+        if let Some(id) = &self.wallet_id {
+            let dir = self.wallets_dir.join(id);
+            std::fs::create_dir_all(&dir)
+                .with_context(|| format!("creating wallet dir {}", dir.display()))?;
         }
         Ok(())
     }
@@ -359,18 +375,18 @@ mod tests {
     fn a_legacy_wallet_file_is_renamed_once_and_never_replaces_a_current_one() {
         let dir = tempfile::tempdir().unwrap();
         let paths = Paths::with_root(dir.path().to_path_buf()).for_wallet("w1");
-        paths.ensure_dirs().unwrap();
+        std::fs::create_dir_all(&paths.wallet_dir).unwrap();
         let legacy = paths.wallet_dir.join("zingo-wallet.dat");
 
         std::fs::write(&legacy, b"old").unwrap();
         paths.migrate_wallet_file().unwrap();
         assert!(!legacy.exists());
-        assert_eq!(std::fs::read(paths.wallet_file()).unwrap(), b"old");
+        assert_eq!(std::fs::read(paths.legacy_wallet_file()).unwrap(), b"old");
 
         std::fs::write(&legacy, b"stray").unwrap();
         paths.migrate_wallet_file().unwrap();
         assert!(legacy.exists());
-        assert_eq!(std::fs::read(paths.wallet_file()).unwrap(), b"old");
+        assert_eq!(std::fs::read(paths.legacy_wallet_file()).unwrap(), b"old");
     }
 
     #[test]

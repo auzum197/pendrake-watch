@@ -9,3 +9,7 @@ zingolib's native model is one wallet file holding several accounts, which share
 ## Amendment: v0 ships a txid-only deep link
 
 The one interface that does not yet carry the fingerprint is the `pendrake://tx` notification link. v0 emits `pendrake://tx?txid=<txid>` with no Wallet coordinate, since a single Wallet resolves the txid unambiguously and the fingerprint would change nothing visible. When multi-key lands the link gains the fingerprint, and the notifications already issued with a bare txid degrade to a scan across every Wallet: open the transaction when exactly one Wallet holds that txid, ask which Wallet when several do. The deferral costs a later disambiguation step rather than an invalid link, so it stays additive in the spirit of the decision above.
+
+## Amendment: one file per Network
+
+docs/adr/0016 replaces the file layout of this decision. The Wallets of one Network now share one ekdromos wallet file and one sync loop. The Fingerprint is still the name of a Wallet at every layer.
