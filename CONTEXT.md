@@ -5,7 +5,7 @@ A watch-only Zcash wallet that syncs in the background and posts a desktop notif
 ## Language
 
 **Wallet**:
-One imported UFVK and all the state derived from it: addresses, balance, transactions, and analytics. The user-facing unit, backed by its own ekdromos wallet file. A user holds one or more Wallets. Every Wallet syncs and notifies at all times, whether or not it is the Selected Wallet, and sync is never started by hand.
+One imported UFVK and all the state derived from it: addresses, balance, transactions, and analytics. The user-facing unit. The Wallets of one Network share an ekdromos wallet file (docs/adr/0016). A user holds one or more Wallets. Every Wallet syncs and notifies at all times, whether or not it is the Selected Wallet, and sync is never started by hand.
 _Avoid_: account, key, viewing key (as a name for the unit)
 
 **UFVK**:
@@ -13,7 +13,7 @@ The Unified Full Viewing Key a user pastes to create a Wallet. The only key mate
 _Avoid_: viewing key, UIVK
 
 **Fingerprint**:
-The stable unique identifier derived from a UFVK. It names the Wallet's file, seeds its LifeHash, and is the value every deep link and IPC message uses to refer to a Wallet.
+The stable unique identifier derived from a UFVK. It names the Wallet's directory, finds the Wallet inside the wallet file of its Network, seeds its LifeHash, and is the value every deep link and IPC message uses to refer to a Wallet.
 _Avoid_: id, account index
 
 **LifeHash**:
@@ -32,7 +32,7 @@ The steady state after the Initial scan: a Wallet keeps pace with the chain tip 
 _Avoid_: background sync, auto-sync, polling, manual sync
 
 **Unavailable**:
-The state of a Wallet whose file could not be opened at startup. It stays in the switcher with its LifeHash, last known balance and a red mark, while every other Wallet syncs as normal. Selecting it explains the failure and offers Remove.
+The state of a Wallet whose file could not be opened at startup. The Wallets of one Network share a file, so they become Unavailable together. It stays in the switcher with its LifeHash, last known balance and a red mark, while the Wallets of the other Networks sync as normal. Selecting it explains the failure and offers Remove.
 _Avoid_: broken, corrupt, failed wallet
 
 **Received / Sent**:
@@ -72,7 +72,7 @@ The optional text carried by a shielded Note. UTXOs carry none, and one transact
 _Avoid_: message, comment
 
 **Indexer**:
-The lightwalletd or zebra instance a Wallet connects to for chain data. Each Wallet has one, chosen during onboarding and changeable later from Settings. Mainnet offers a curated region list and testnet a single public default, both opening there with a custom URL alongside; regtest has no public default, so the user must supply one. An unreachable Indexer is reported once per outage, however many Wallets use it.
+The lightwalletd or zebra instance a Wallet connects to for chain data. Each Network has one, shared by its Wallets (docs/adr/0016). It is chosen during onboarding and changeable later from Settings, and a change applies to every Wallet of that Network. Mainnet offers a curated region list and testnet a single public default, both opening there with a custom URL alongside; regtest has no public default, so the user must supply one. An unreachable Indexer is reported once per outage, however many Wallets use it.
 _Avoid_: server, endpoint, node
 
 **Anchor**:
@@ -80,7 +80,7 @@ The block hash recorded at import, at the lower of the Birthday and the chain ti
 _Avoid_: checkpoint, pin, genesis hash
 
 **Passphrase**:
-The single secret set during onboarding. It encrypts every Wallet file at rest, and re-entering it is what clears the Session lock. The same one applies to every Wallet, validated against each Wallet file's header. In v0 it lives only in the daemon's memory for the session, so a full restart returns to the unlock screen. A later option to remember it across restarts, trading away the unlock step, is post-v0.
+The single secret set during onboarding. It encrypts every wallet file at rest, and re-entering it is what clears the Session lock. The same one applies to every Wallet, validated against the header of each wallet file. In v0 it lives only in the daemon's memory for the session, so a full restart returns to the unlock screen. A later option to remember it across restarts, trading away the unlock step, is post-v0.
 _Avoid_: password, PIN
 
 **Session lock**:
