@@ -1,0 +1,1 @@
+import{e as r,f as s,g as a,j as i,h as n}from"./iframe-DxNkWYn6.js";const c=t=>{const o=r({component:t}),e=s({routeTree:o,history:a({initialEntries:["/"]})});return i.jsx(n,{router:e})};export{c as w};

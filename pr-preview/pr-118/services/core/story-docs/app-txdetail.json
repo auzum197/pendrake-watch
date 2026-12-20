@@ -1,0 +1,72 @@
+{
+  "components": {
+    "app-txdetail": {
+      "id": "app-txdetail",
+      "name": "TxDetail",
+      "path": "./src/components/app/tx-detail/tx-detail.stories.tsx",
+      "import": "import { TxDetail } from 'pendrake-watch';",
+      "stories": {
+        "app-txdetail--one-payment": {
+          "id": "app-txdetail--one-payment",
+          "name": "One Payment",
+          "snippet": "const OnePayment = () => <TxDetail tx={sample(\"One payment\")} usd={79.68} />;",
+          "warning": "Incomplete snippet: `sample` could not be resolved statically."
+        },
+        "app-txdetail--three-pools": {
+          "id": "app-txdetail--three-pools",
+          "name": "Three Pools",
+          "snippet": "const ThreePools = () => <TxDetail tx={sample(\"Sent to three pools\")} usd={79.68} />;",
+          "warning": "Incomplete snippet: `sample` could not be resolved statically."
+        },
+        "app-txdetail--six-recipients": {
+          "id": "app-txdetail--six-recipients",
+          "name": "Six Recipients",
+          "snippet": "const SixRecipients = () => <TxDetail tx={sample(\"Six recipients\")} usd={79.68} />;",
+          "warning": "Incomplete snippet: `sample` could not be resolved statically."
+        },
+        "app-txdetail--received": {
+          "id": "app-txdetail--received",
+          "name": "Received",
+          "snippet": "const Received = () => <TxDetail tx={sample(\"Received\")} usd={79.68} />;",
+          "warning": "Incomplete snippet: `sample` could not be resolved statically."
+        },
+        "app-txdetail--received-in-two-pools": {
+          "id": "app-txdetail--received-in-two-pools",
+          "name": "Received In Two Pools",
+          "snippet": "const ReceivedInTwoPools = () => <TxDetail tx={sample(\"Received in two pools\")} usd={79.68} />;",
+          "warning": "Incomplete snippet: `sample` could not be resolved statically."
+        },
+        "app-txdetail--pool-move": {
+          "id": "app-txdetail--pool-move",
+          "name": "Pool Move",
+          "snippet": "const PoolMove = () => <TxDetail tx={sample(\"Pool move, unknown input\")} usd={79.68} />;",
+          "warning": "Incomplete snippet: `sample` could not be resolved statically."
+        },
+        "app-txdetail--shielded": {
+          "id": "app-txdetail--shielded",
+          "name": "Shielded",
+          "snippet": "const Shielded = () => <TxDetail tx={sample(\"Shielded\")} usd={79.68} />;",
+          "warning": "Incomplete snippet: `sample` could not be resolved statically."
+        },
+        "app-txdetail--to-transparent": {
+          "id": "app-txdetail--to-transparent",
+          "name": "To Transparent",
+          "snippet": "const ToTransparent = () => <TxDetail tx={sample(\"To transparent\")} usd={79.68} />;",
+          "warning": "Incomplete snippet: `sample` could not be resolved statically."
+        },
+        "app-txdetail--no-price": {
+          "id": "app-txdetail--no-price",
+          "name": "No Price",
+          "snippet": "const NoPrice = () => <TxDetail tx={sample(\"One payment\")} usd={null} />;",
+          "warning": "Incomplete snippet: `sample` could not be resolved statically."
+        },
+        "app-txdetail--tabs-move-nothing": {
+          "id": "app-txdetail--tabs-move-nothing",
+          "name": "Tabs Move Nothing",
+          "snippet": "const TabsMoveNothing = () => <TxDetail tx={sample(\"Pool move, unknown input\")} usd={79.68} />;",
+          "warning": "Incomplete snippet: `sample` could not be resolved statically."
+        }
+      }
+    }
+  }
+}
