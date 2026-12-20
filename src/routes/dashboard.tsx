@@ -458,7 +458,9 @@ function ChartCard({
               {usdTotal === null ? (
                 "…"
               ) : (
-                <DiscreetValue kind="usd">{formatUsd(usdTotal)}</DiscreetValue>
+                <DiscreetValue kind="usd" live>
+                  {formatUsd(usdTotal)}
+                </DiscreetValue>
               )}{" "}
               <span className="text-2xl font-normal text-muted-foreground">
                 USD
@@ -469,7 +471,9 @@ function ChartCard({
               {total === null ? (
                 <span className="inline-block h-10 w-52 animate-pulse rounded-lg bg-muted align-bottom" />
               ) : (
-                <DiscreetValue kind="zec">{formatZec(total)}</DiscreetValue>
+                <DiscreetValue kind="zec" live>
+                  {formatZec(total)}
+                </DiscreetValue>
               )}{" "}
               <span className="text-2xl font-normal text-muted-foreground">
                 ZEC
