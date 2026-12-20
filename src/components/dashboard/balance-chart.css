@@ -76,3 +76,26 @@
     transform: none;
   }
 }
+
+.scan-fade {
+  transition:
+    opacity 200ms var(--ease-out-soft),
+    filter 200ms var(--ease-out-soft),
+    visibility 0s linear 0s;
+}
+
+.scan-fade[data-out="true"] {
+  opacity: 0;
+  filter: blur(2px);
+  visibility: hidden;
+  transition:
+    opacity 200ms var(--ease-out-soft),
+    filter 200ms var(--ease-out-soft),
+    visibility 0s linear 200ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scan-fade[data-out="true"] {
+    filter: none;
+  }
+}

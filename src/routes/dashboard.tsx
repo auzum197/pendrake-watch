@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import {
   IconAlertTriangle,
   IconCircleCheckFilled,
@@ -17,6 +17,7 @@ import {
 import { DitherStack } from "@/components/dashboard/dither/dither-stack";
 import "@/components/dashboard/balance-chart.css";
 import { FiatConsentDialog } from "@/components/dashboard/fiat-consent-dialog";
+import { ScanOverlay } from "@/components/dashboard/scan-overlay";
 import { useNotesData } from "@/hooks/use-notes-data";
 import { usePriceData } from "@/hooks/use-price-data";
 import { setCachedWallet, useWalletData } from "@/hooks/use-wallet-data";
@@ -27,14 +28,17 @@ import {
   type ChartRange,
   fiatSeries,
   filterRange,
+  formatEta,
   formatUsd,
   formatZec,
+  isActivelySyncing,
   isSynced,
   syncLabel,
   totalConfirmed,
 } from "@/lib/format";
 import {
   type Balance,
+  type BatchProgress,
   restartSync,
   setFiatEnabled,
   type SyncStatus,
@@ -44,9 +48,10 @@ import {
 } from "@/lib/ipc";
 import { animationsEnabled } from "@/lib/motion";
 import { poolHistory, type PoolSeries } from "@/lib/pools";
+import { blockClock, scanMap, widen } from "@/lib/scan-map";
 
 export function DashboardPage() {
-  const { wallet, balance, txs, sync, switching } = useWalletData();
+  const { wallet, balance, txs, sync, batches, switching } = useWalletData();
   const { notes } = useNotesData();
   return (
     <DashboardView
@@ -55,6 +60,7 @@ export function DashboardPage() {
       txs={txs}
       notes={notes}
       sync={sync}
+      batches={batches}
       switching={switching}
     />
   );
@@ -66,6 +72,7 @@ export function DashboardView({
   txs,
   notes,
   sync,
+  batches,
   switching,
 }: {
   wallet: WalletState | null;
@@ -73,6 +80,7 @@ export function DashboardView({
   txs: Tx[];
   notes: WalletNote[];
   sync: SyncStatus | null;
+  batches: BatchProgress[];
   switching: boolean;
 }) {
   if (switching) {
@@ -87,42 +95,74 @@ export function DashboardView({
         txs={txs}
         notes={notes}
         sync={sync}
+        batches={batches}
       />
       <section className="rounded-2xl border border-border bg-card p-6">
         <h2 className="font-heading text-base font-semibold">
           Recent Activity
         </h2>
-        <TxList txs={txs} limit={5} />
+        {sync === null && balance === null ? (
+          <ListBones />
+        ) : (
+          <div className="min-h-68.25">
+            {txs.length === 0 && isActivelySyncing(sync) ? (
+              <p className="mt-4 text-sm text-muted-foreground">
+                No transactions found yet. The scan continues.
+              </p>
+            ) : (
+              <TxList txs={txs} limit={5} />
+            )}
+          </div>
+        )}
       </section>
     </>
   );
 }
 
+function ListBones() {
+  return (
+    <div className="min-h-72.25 pt-11">
+      {[0, 1, 2, 3, 4].map((row) => (
+        <div
+          key={row}
+          className="flex h-12.25 items-center gap-4 border-b border-border"
+        >
+          <Skeleton className="size-4" />
+          <Skeleton className="h-3 w-28" />
+          <Skeleton className="h-3 w-24" />
+          <Skeleton className="ml-auto h-3 w-20" />
+          <Skeleton className="h-3 w-16" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// The same boxes as the loaded page, so nothing moves when the data lands: the
+// label row and the total, the control row, the chart, and five list rows.
 function DashboardSkeleton() {
   return (
     <>
       <div className="rounded-2xl border border-border bg-card p-6">
-        <div className="flex items-center justify-between">
-          <Skeleton className="h-4 w-28" />
-          <Skeleton className="h-7 w-24 rounded-full" />
+        <div className="flex flex-col gap-3">
+          <div className="flex h-6.5 items-center">
+            <Skeleton className="h-4 w-16" />
+          </div>
+          <div className="flex h-12 items-end">
+            <Skeleton className="h-10 w-52 rounded-lg" />
+          </div>
         </div>
-        <Skeleton className="mt-4 h-9 w-48" />
-        <Skeleton className="mt-6 h-48 w-full rounded-md" />
+        <hr className="my-6 border-border" />
+        <div className="flex justify-end">
+          <Skeleton className="h-10.5 w-108 max-w-3/5 rounded-full" />
+        </div>
+        <Skeleton className="mt-4 aspect-900/240 w-full rounded-md" />
       </div>
       <section className="rounded-2xl border border-border bg-card p-6">
-        <Skeleton className="h-5 w-36" />
-        <div className="mt-4 space-y-3">
-          {[0, 1, 2, 3, 4].map((row) => (
-            <div key={row} className="flex items-center gap-3">
-              <Skeleton className="size-9 rounded-full" />
-              <div className="flex-1 space-y-2">
-                <Skeleton className="h-3 w-32" />
-                <Skeleton className="h-3 w-20" />
-              </div>
-              <Skeleton className="h-3 w-16" />
-            </div>
-          ))}
+        <div className="flex h-6 items-center">
+          <Skeleton className="h-4 w-32" />
         </div>
+        <ListBones />
       </section>
     </>
   );
@@ -253,11 +293,15 @@ function ChartSlot({
   usd,
   pools,
   byPool,
+  pending,
+  overlay,
 }: {
   series: BalancePoint[];
   usd: boolean;
   pools: PoolSeries[];
   byPool: boolean;
+  pending: boolean;
+  overlay: ReactNode;
 }) {
   const hasData = series.length >= 2;
   const enter = useChartEntrance(hasData);
@@ -269,7 +313,11 @@ function ChartSlot({
           style={{ opacity: hasData ? 0 : 1 }}
           className="flex aspect-900/240 items-center justify-center text-sm text-muted-foreground transition-opacity duration-360 ease-[cubic-bezier(0.23,1,0.32,1)]"
         >
-          No confirmed activity yet
+          {pending ? (
+            <Skeleton className="size-full rounded-md" />
+          ) : (
+            "No confirmed activity yet"
+          )}
         </div>
       </div>
       {hasData && (
@@ -286,6 +334,7 @@ function ChartSlot({
                 usd={usd}
                 animate={enter}
                 className="aspect-900/240 w-full"
+                overlay={overlay}
               />
             </div>
             {pools.length > 0 && (
@@ -313,12 +362,14 @@ function ChartCard({
   txs,
   notes,
   sync,
+  batches,
 }: {
   wallet: WalletState | null;
   balance: Balance | null;
   txs: Tx[];
   notes: WalletNote[];
   sync: SyncStatus | null;
+  batches: BatchProgress[];
 }) {
   const [range, setRange] = useState<ChartRange>("all");
   const [denom, setDenom] = useState<Denom>("zec");
@@ -329,7 +380,21 @@ function ChartCard({
   const price = usePriceData(fiatEnabled);
 
   const total = totalConfirmed(balance);
-  const points = useMemo(() => balanceHistory(txs, balance), [txs, balance]);
+  const scanning = isActivelySyncing(sync);
+  const birthday = wallet?.birthdayHeight ?? 0;
+  const map = sync ? scanMap(sync, batches, birthday) : null;
+  const [wide, setWide] = useState(false);
+  if (scanning && map?.wide && !wide) setWide(true);
+  const [now] = useState(() => Math.floor(Date.now() / 1000));
+  const tip = sync?.chainTip ?? 0;
+  const clock = useMemo(
+    () => (wide && tip > 0 ? blockClock(txs, tip, now) : null),
+    [wide, txs, tip, now],
+  );
+  const points = useMemo(() => {
+    const history = balanceHistory(txs, balance);
+    return clock ? widen(history, clock(birthday), now) : history;
+  }, [txs, balance, clock, birthday, now]);
   const spotUsd = price.spot?.usdPerZec ?? null;
   const fiatPoints = useMemo(
     () =>
@@ -370,16 +435,23 @@ function ChartCard({
   const usdTotal =
     total !== null && spotUsd !== null ? (Number(total) / 1e8) * spotUsd : null;
   const standing = athStanding(series);
-  const calculating = sync?.state === "syncing" && !isSynced(sync);
+  const mapped = scanning && clock !== null;
+  const eta = useLast(scanning ? formatEta(sync?.etaSeconds) : null);
   return (
     <section className="rounded-2xl border border-border bg-card p-6">
       <div className="flex items-start justify-between gap-4">
         <div className="flex flex-col gap-3">
-          <div className="flex items-center gap-3">
+          <div className="flex h-6.5 items-center gap-3">
             <span className="text-base font-medium text-muted-foreground">
               Balance
             </span>
             <HeroSyncPill sync={sync} walletId={wallet?.walletId ?? null} />
+            <span
+              className="scan-fade text-xs text-muted-foreground"
+              data-out={!scanning || !sync?.etaSeconds}
+            >
+              {eta}
+            </span>
           </div>
           {activeDenom === "usd" ? (
             <span className="font-heading text-5xl font-bold leading-none tabular-nums">
@@ -395,7 +467,7 @@ function ChartCard({
           ) : (
             <span className="font-heading text-5xl font-bold leading-none tabular-nums">
               {total === null ? (
-                "…"
+                <span className="inline-block h-10 w-52 animate-pulse rounded-lg bg-muted align-bottom" />
               ) : (
                 <DiscreetValue kind="zec">{formatZec(total)}</DiscreetValue>
               )}{" "}
@@ -424,26 +496,27 @@ function ChartCard({
       <hr className="my-6 border-border" />
 
       <div className="flex items-center justify-between gap-4">
-        <div>
+        <div className="grid text-xs">
+          {clock && (
+            <span
+              className="scan-fade col-start-1 row-start-1 text-muted-foreground"
+              data-out={!mapped}
+            >
+              Scanning from {monthYear(clock(birthday))} to today
+            </span>
+          )}
           {standing && (
-            <span className="flex items-center gap-1.5 text-xs">
-              <span
-                className={
-                  standing.atPeak && !calculating
-                    ? "font-medium text-brand"
-                    : "text-muted-foreground"
-                }
-              >
-                {standing.atPeak
-                  ? `At your ${PERIOD_HIGH[range]}`
-                  : `${standing.pct}% of ${PERIOD_HIGH[range]}`}
-              </span>
-              {calculating && (
-                <IconLoader2
-                  className="size-3.5 text-muted-foreground motion-safe:animate-spin"
-                  aria-label="Still calculating"
-                />
-              )}
+            <span
+              className={`scan-fade col-start-1 row-start-1 ${
+                standing.atPeak && !scanning
+                  ? "font-medium text-brand"
+                  : "text-muted-foreground"
+              }`}
+              data-out={mapped}
+            >
+              {standing.atPeak
+                ? `At your ${PERIOD_HIGH[range]}`
+                : `${standing.pct}% of ${PERIOD_HIGH[range]}`}
             </span>
           )}
         </div>
@@ -475,6 +548,20 @@ function ChartCard({
         usd={activeDenom === "usd"}
         pools={pools}
         byPool={stacked}
+        pending={sync === null && balance === null}
+        overlay={
+          clock &&
+          series.length >= 2 && (
+            <ScanOverlay
+              open={scanning && map ? map.open : []}
+              active={scanning && map ? map.active : []}
+              clock={clock}
+              from={series[0].t}
+              to={series[series.length - 1].t}
+              scanning={scanning}
+            />
+          )
+        }
       />
 
       <FiatConsentDialog
@@ -484,6 +571,21 @@ function ChartCard({
       />
     </section>
   );
+}
+
+// The last value that was not null, so a label can fade out with its text
+// still in place after the value is gone.
+function useLast<T>(value: T | null): T | null {
+  const [last, setLast] = useState(value);
+  if (value !== null && value !== last) setLast(value);
+  return value ?? last;
+}
+
+function monthYear(epoch: number): string {
+  return new Date(epoch * 1000).toLocaleDateString(undefined, {
+    month: "short",
+    year: "numeric",
+  });
 }
 
 function StalePrice({ fetchedAt }: { fetchedAt: number }) {

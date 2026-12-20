@@ -709,7 +709,19 @@ pub struct SyncStatus {
     pub scanned_outputs: Option<u64>,
     /// Total notes to scan in the window (progress denominator).
     pub total_outputs: Option<u64>,
+    /// The block ranges already scanned, merged and in height order. Present
+    /// while the shared scan runs, so the GUI can mark what is still unknown.
+    pub scanned_ranges: Option<Vec<ScannedRange>>,
     pub last_synced_at: Option<u64>,
+}
+
+/// A scanned run of blocks, from `start` up to but not including `end`.
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
+#[cfg_attr(feature = "bindings", ts(export, export_to = "wire.ts"))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScannedRange {
+    pub start: u32,
+    pub end: u32,
 }
 
 impl Default for SyncStatus {
@@ -721,6 +733,7 @@ impl Default for SyncStatus {
             percent: 0,
             scanned_outputs: None,
             total_outputs: None,
+            scanned_ranges: None,
             last_synced_at: None,
         }
     }
@@ -756,6 +769,10 @@ pub struct SyncStatusWire {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "bindings", ts(optional))]
     pub eta_seconds: Option<u64>,
+    /// The block ranges already scanned, merged and in height order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "bindings", ts(optional))]
+    pub scanned_ranges: Option<Vec<ScannedRange>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "bindings", ts(optional))]
     pub error: Option<String>,
@@ -793,6 +810,7 @@ impl From<SyncStatus> for SyncStatusWire {
             scanned_outputs: status.scanned_outputs,
             total_outputs: status.total_outputs,
             eta_seconds,
+            scanned_ranges: status.scanned_ranges,
             error,
             unreachable: fault == Some(SyncFault::Unreachable),
             wrong_chain: fault == Some(SyncFault::WrongChain),
@@ -827,6 +845,7 @@ impl From<SyncStatusWire> for SyncStatus {
             percent: wire.percent,
             scanned_outputs: wire.scanned_outputs,
             total_outputs: wire.total_outputs,
+            scanned_ranges: wire.scanned_ranges,
             last_synced_at: wire.last_synced_at,
         }
     }
@@ -1308,6 +1327,7 @@ mod tests {
             percent: 100,
             scanned_outputs: None,
             total_outputs: None,
+            scanned_ranges: None,
             last_synced_at: Some(1),
         };
         let json = serde_json::to_string(&idle).unwrap();
@@ -1337,11 +1357,13 @@ mod tests {
                 eta_seconds: Some(7),
             },
             percent: 42,
+            scanned_ranges: Some(vec![ScannedRange { start: 5, end: 9 }]),
             ..SyncStatus::default()
         };
         let json = serde_json::to_string(&scanning).unwrap();
         assert!(json.contains(r#""phase":"scanning""#));
         assert!(json.contains(r#""etaSeconds":7"#));
+        assert!(json.contains(r#""scannedRanges":[{"start":5,"end":9}]"#));
         assert!(!json.contains("error"));
         assert_eq!(serde_json::from_str::<SyncStatus>(&json).unwrap(), scanning);
     }

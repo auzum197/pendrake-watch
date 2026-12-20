@@ -1,12 +1,14 @@
 //! The wallet service: sole owner of every ekdromos wallet file.
 //!
-//! Every Wallet on disk is opened and given its own sync loop (docs/adr/0012):
-//! plaintext ones at load, encrypted ones the moment the Passphrase arrives, and a
-//! freshly imported one straight away. Nothing waits for a start command. Each
-//! loop is driven by pepper-sync's event stream: every scanned batch advances that
-//! Wallet's progress snapshot and each discovered transaction feeds the
-//! [`Notifier`] and a pushed event tagged with the Wallet's id, so the GUI sees
-//! progress and history update as blocks land rather than on a poll timer.
+//! One wallet file holds every Wallet of a Network, opened as one [`Engine`] with
+//! one sync loop (docs/adr/0016). Every Wallet on disk syncs (docs/adr/0012): a
+//! plaintext file opens at load, an encrypted one the moment the Passphrase
+//! arrives, and a freshly imported Wallet joins the file of its Network straight
+//! away. Nothing waits for a start command. Each loop is driven by pepper-sync's
+//! event stream: every scanned batch advances the progress snapshot of the
+//! Wallets it covers and each discovered transaction feeds the [`Notifier`] and a
+//! pushed event tagged with the Wallet's id, so the GUI sees progress and history
+//! update as blocks land rather than on a poll timer.
 //!
 //! The Selected Wallet is a pointer on disk (`selected_wallet_id`) and nothing
 //! more: it decides which Wallet the reads and the Settings methods address, and
@@ -14,6 +16,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::ops::Range;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -24,11 +27,11 @@ use pendrake_ipc::{
     BatchTiming, Call, CommitBreakdown, ExportUfvkArgs, GetTransactionArgs, ImportType,
     ImportUfvkArgs, Network, NewAddressArgs, Note, NoteDirection, NoteStatus, ParseUfvkArgs,
     ParseUfvkResult, Pool, PoolBalance, PoolCount, PricePoint, PriceSpot, RemoveArgs, RescanArgs,
-    RestartSyncArgs, SelectWalletArgs, SendKind, SetAddressLabelArgs, SetDiscreetArgs,
-    SetFiatEnabledArgs, SetIndexerArgs, SetNotificationsArgs, SetWalletLabelArgs, SyncEvent,
-    SyncFault, SyncPhase, SyncState, SyncStatus, Tx, TxInput, TxKind, TxStatus, UfvkNetwork,
-    UnlockArgs, VerifyPassphraseArgs, ViewMode, WalletAddress, WalletNote, WalletState,
-    WalletSummary,
+    RestartSyncArgs, ScannedRange, SelectWalletArgs, SendKind, SetAddressLabelArgs,
+    SetDiscreetArgs, SetFiatEnabledArgs, SetIndexerArgs, SetNotificationsArgs, SetWalletLabelArgs,
+    SyncEvent, SyncFault, SyncPhase, SyncState, SyncStatus, Tx, TxInput, TxKind, TxStatus,
+    UfvkNetwork, UnlockArgs, VerifyPassphraseArgs, ViewMode, WalletAddress, WalletNote,
+    WalletState, WalletSummary,
 };
 use tokio::sync::broadcast::{self, error::RecvError};
 use tokio::sync::{Mutex, Notify, RwLock};
@@ -37,6 +40,7 @@ use pepper_sync::config::{
     PerformanceLevel, SyncConfig, TransparentAddressDiscovery, UnrecognizedBundlePolicy,
 };
 use pepper_sync::events::{ScanTiming, SequencedSyncEvent, SyncEvent as LibSyncEvent};
+use pepper_sync::sync::ScanPriority;
 use zcash_primitives::transaction::TxId;
 use zcash_protocol::consensus::{BlockHeight, NetworkUpgrade, Parameters};
 use zcash_protocol::value::Zatoshis;
@@ -44,23 +48,26 @@ use zcash_protocol::value::Zatoshis;
 use ekdromos::config::REGTEST_NETWORK;
 use ekdromos::config::{Birthday, ChainType, WalletConfig, DEFAULT_INDEXER_URI};
 use ekdromos::data::PollReport;
+use ekdromos::lightclient::error::{MergeStoresError, WalletChangeError};
 use ekdromos::lightclient::store::FileStore;
-use ekdromos::lightclient::{Encryption, LightClient, Unlock};
+use ekdromos::lightclient::{Encryption, LightClient, MergedClient, Unlock};
 use ekdromos::wallet::balance::AccountBalance;
-use ekdromos::wallet::encryption::EncryptionConfig;
-use ekdromos::wallet::error::KeyError;
+use ekdromos::wallet::encryption::{is_encrypted, EncryptionConfig};
+use ekdromos::wallet::error::{KeyError, WalletImportError};
 use ekdromos::wallet::keys::unified::{
     default_encoding, encode_unified_address, ReceiverSelection, Revision, WalletUnifiedAddressId,
 };
 use ekdromos::wallet::keys::WalletId;
+use ekdromos::wallet::light_wallet::WalletRemovalError;
+use ekdromos::wallet::merge::MergeError;
 use ekdromos::wallet::output::SpendStatus;
 use ekdromos::wallet::summary::data::{
-    NoteSummaries, Scope, SendType, TransactionKind, TransactionSummaries, TransactionSummary,
-    WalletPool,
+    CoinSummary, NoteSummaries, Scope, SendType, TransactionKind, TransactionSummaries,
+    TransactionSummary, WalletPool,
 };
 use ekdromos::wallet::WalletSettings;
 use pepper_sync::keys::transparent::TransparentScope;
-use pepper_sync::wallet::{IronwoodNote, OrchardNote, SaplingNote};
+use pepper_sync::wallet::{IronwoodNote, KeyIdInterface, OrchardNote, SaplingNote};
 use zeroize::Zeroizing;
 use zip32::AccountId;
 
@@ -120,6 +127,8 @@ pub struct WalletService {
     /// Every Wallet found on disk or imported this run, keyed by id (the UFVK
     /// fingerprint). Open ones sync; encrypted ones wait here for the Passphrase.
     wallets: RwLock<HashMap<String, Arc<LoadedWallet>>>,
+    /// The engine of each Network that has had a Wallet this run.
+    engines: RwLock<Vec<Arc<Engine>>>,
     /// Pushed to every subscribed IPC connection as the Wallets scan.
     events: broadcast::Sender<SyncEvent>,
     /// Whether Discreet mode is on, mirroring the app-wide `Settings::discreet` for
@@ -164,17 +173,90 @@ pub struct WalletService {
     shutdown_tx: std::sync::Mutex<Option<std::sync::mpsc::Sender<()>>>,
 }
 
-/// One Wallet the daemon knows about: its metadata, its engine once opened, its
-/// own sync loop state and the read caches the GUI is served from. `client` is
-/// `None` while an encrypted Wallet waits for the Passphrase, and stays `None`
-/// when the file could not be opened (Unavailable).
+/// The ekdromos client of one Network (docs/adr/0016): the wallet file that
+/// holds every Wallet of the Network, the Indexer they share and their one sync
+/// loop. `client` is `None` while an encrypted file waits for the Passphrase,
+/// when the file could not be opened, and while the Network has no Wallet.
+pub(crate) struct Engine {
+    network: Network,
+    file: PathBuf,
+    client: Mutex<Option<LightClient>>,
+    /// The Indexer the Wallets of the Network sync against. The meta of each
+    /// Wallet carries the same value.
+    indexer_uri: RwLock<String>,
+    /// Bumped when the client is closed for good, so its sync loop retires.
+    generation: AtomicU64,
+    /// Wakes the sync loop out of its idle/backoff wait to start a fresh round at
+    /// once. Used when the Indexer changes, so the switch takes effect immediately
+    /// instead of after the current wait elapses.
+    restart: Notify,
+    /// Set by `rescanWallet` for the only Wallet of a client and consumed by the
+    /// next round, which then clears the scanned history and starts from the
+    /// Birthday instead of resuming.
+    rescan_pending: AtomicBool,
+}
+
+impl Engine {
+    fn new(network: Network, file: PathBuf, indexer_uri: String) -> Self {
+        Self {
+            network,
+            file,
+            client: Mutex::new(None),
+            indexer_uri: RwLock::new(indexer_uri),
+            generation: AtomicU64::new(0),
+            restart: Notify::new(),
+            rescan_pending: AtomicBool::new(false),
+        }
+    }
+
+    /// End the sync loop and close the client. Returns once sync stopped and the
+    /// last save landed: the callers delete the wallet file next, and a save
+    /// after that would write the file back.
+    async fn retire(&self) {
+        self.generation.fetch_add(1, Ordering::SeqCst);
+        let client = self.client.lock().await.take();
+        if let Some(client) = client {
+            let _ = client.close().await;
+        }
+    }
+
+    /// Take a Wallet out of the open client and save. A client cannot lose its
+    /// last Wallet, so that removal closes the client and deletes the file.
+    async fn remove_wallet(
+        &self,
+        slot: &mut Option<LightClient>,
+        wallet_id: WalletId,
+    ) -> Result<()> {
+        let Some(client) = slot.as_mut() else {
+            return Ok(());
+        };
+        match client.wallet_mut(wallet_id).remove().await {
+            Ok(()) => client.flush().await.map_err(|e| anyhow!("{e}")),
+            Err(WalletChangeError::LightWallet(WalletRemovalError::LastWallet)) => {
+                self.generation.fetch_add(1, Ordering::SeqCst);
+                if let Some(client) = slot.take() {
+                    let _ = client.close().await;
+                }
+                remove_file(&self.file)
+            }
+            Err(e) => Err(anyhow!("couldn't remove the Wallet from its file: {e}")),
+        }
+    }
+}
+
+/// One Wallet the daemon knows about: its metadata, its place in the engine of
+/// its Network, its sync status and the read caches the GUI is served from.
+/// `wallet_id` is `None` while an encrypted file waits for the Passphrase, and
+/// stays `None` when the Wallet could not be opened (Unavailable).
 pub(crate) struct LoadedWallet {
     id: String,
     paths: Paths,
-    client: Mutex<Option<LightClient>>,
+    engine: Arc<Engine>,
+    /// The Wallet's ID in the engine's client, set while that client has it open.
+    wallet_id: std::sync::Mutex<Option<WalletId>>,
     meta: RwLock<Meta>,
     sync: RwLock<SyncStatus>,
-    /// Why the wallet file could not be opened, when it could not. The Wallet stays
+    /// Why the Wallet could not be opened, when it could not. The Wallet stays
     /// listed with its last known balance so the user can see it and Remove it.
     unavailable: RwLock<Option<String>>,
     /// Cached wallet reads served to clients without touching the `client` lock,
@@ -201,24 +283,20 @@ pub(crate) struct LoadedWallet {
     /// Whether fiat price display is enabled, mirroring `Meta::fiat_enabled`. Any
     /// Wallet with it on keeps the price loop awake (docs/adr/0008).
     fiat_enabled: AtomicBool,
-    /// Bumped when the Wallet is removed or re-imported so its sync loop retires.
-    generation: AtomicU64,
-    /// Wakes the sync loop out of its idle/backoff wait to start a fresh round at
-    /// once. Used when the Indexer changes, so the switch takes effect immediately
-    /// instead of after the current wait elapses.
-    restart: Notify,
-    /// Set by `rescanWallet` and consumed by the next round, which then clears the
-    /// scanned history and starts from the Birthday instead of resuming.
-    rescan_pending: AtomicBool,
+    /// Set while the Wallet waits for or runs a scan of its own, because it
+    /// joined a client whose other Wallets were already scanned. The round's
+    /// shared progress is not this Wallet's progress then.
+    behind: AtomicBool,
 }
 
 impl LoadedWallet {
-    fn new(id: String, paths: Paths, meta: Meta) -> Self {
+    fn new(id: String, paths: Paths, meta: Meta, engine: Arc<Engine>) -> Self {
         let notify = NotificationPolicy::load(paths.notified_file.clone());
         Self {
             id,
             paths,
-            client: Mutex::new(None),
+            engine,
+            wallet_id: std::sync::Mutex::new(None),
             sync: RwLock::new(SyncStatus::default()),
             unavailable: RwLock::new(None),
             txs: RwLock::new(Vec::new()),
@@ -229,45 +307,22 @@ impl LoadedWallet {
             wrong_chain_notified: AtomicBool::new(false),
             notifications_enabled: AtomicBool::new(meta.notifications_enabled),
             fiat_enabled: AtomicBool::new(meta.fiat_enabled),
-            generation: AtomicU64::new(0),
-            restart: Notify::new(),
-            rescan_pending: AtomicBool::new(false),
+            behind: AtomicBool::new(false),
             meta: RwLock::new(meta),
         }
     }
 
-    /// Open the wallet file on disk. `unlock` carries the Passphrase for an
-    /// encrypted file and is `Plaintext` for a legacy plaintext one. The client
-    /// saves scanned data itself as sync advances, so a restart resumes from the
-    /// saved height instead of rescanning from birthday.
-    async fn open(&self, unlock: Unlock) -> Result<()> {
-        self.paths.migrate_wallet_file()?;
-        let (chain, uri) = {
-            let meta = self.meta.read().await;
-            (chain_of(meta.network), parse_indexer_uri(&meta.indexer_uri))
-        };
-        let client =
-            LightClient::open(FileStore::new(self.paths.wallet_file()), chain, uri, unlock)
-                .await
-                .map_err(|e| anyhow!("{e:?}"))?;
-        *self.client.lock().await = Some(client);
-        Ok(())
+    fn wallet_id(&self) -> Option<WalletId> {
+        *self.wallet_id.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    async fn is_open(&self) -> bool {
-        self.client.lock().await.is_some()
+    fn bind(&self, wallet_id: Option<WalletId>) {
+        *self.wallet_id.lock().unwrap_or_else(|e| e.into_inner()) = wallet_id;
     }
 
-    /// End this Wallet's sync loop and drop its engine. Called before the entry
-    /// leaves the registry (Remove, Start over, a re-import of the same key).
-    /// Returns once sync stopped and the last save landed: the callers wipe the
-    /// wallet directory next, and a save after that would write the file back.
-    async fn retire(&self) {
-        self.generation.fetch_add(1, Ordering::SeqCst);
-        let client = self.client.lock().await.take();
-        if let Some(client) = client {
-            let _ = client.close().await;
-        }
+    /// Whether the engine's client has this Wallet open.
+    fn is_open(&self) -> bool {
+        self.wallet_id().is_some()
     }
 
     /// The name the user sees: the custom label, else the fingerprint's first
@@ -287,6 +342,193 @@ impl LoadedWallet {
         let mut guard = self.sync.write().await;
         f(&mut guard);
     }
+}
+
+/// Delete a file, where a file that is already gone is not an error.
+fn remove_file(path: &Path) -> Result<()> {
+    match std::fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(anyhow!("deleting {}: {e}", path.display())),
+    }
+}
+
+fn file_is_encrypted(file: &Path) -> bool {
+    let mut magic = [0u8; 8];
+    std::fs::File::open(file)
+        .and_then(|mut f| std::io::Read::read_exact(&mut f, &mut magic))
+        .is_ok_and(|()| is_encrypted(&magic))
+}
+
+/// How to read a wallet file: with the Passphrase when it is encrypted. An
+/// encrypted file without a Passphrase to try is refused by the open itself.
+fn unlock_for(file: &Path, passphrase: Option<&str>) -> Unlock {
+    match passphrase {
+        Some(passphrase) if file_is_encrypted(file) => Unlock::Passphrase(passphrase.to_owned()),
+        _ => Unlock::Plaintext,
+    }
+}
+
+/// Open the wallet file of an engine and bind each of `members` that it has.
+///
+/// Wallet files from before docs/adr/0016, one per Wallet, are merged into it
+/// first with their scanned data, and deleted once the merged file is in place.
+/// A file that does not merge is left in place, and its Wallet is returned with
+/// the reason. An old file of a Wallet that the opened file has is left from a
+/// merge that stopped before the cleanup, so it is deleted.
+async fn open_file(
+    engine: &Engine,
+    members: &[Arc<LoadedWallet>],
+    passphrase: Option<&str>,
+) -> Result<Vec<(Arc<LoadedWallet>, anyhow::Error)>> {
+    let chain = chain_of(engine.network);
+    let mut slot = engine.client.lock().await;
+    let mut failed = Vec::new();
+    let mut pending = Vec::new();
+    for wallet in members {
+        match wallet.paths.migrate_wallet_file() {
+            Ok(()) if wallet.paths.legacy_wallet_file().exists() => {
+                pending.push(Arc::clone(wallet))
+            }
+            Ok(()) => {}
+            Err(e) => failed.push((Arc::clone(wallet), e)),
+        }
+    }
+
+    let merging = engine.file.with_extension("merging");
+    let base = usize::from(engine.file.exists());
+    let files = |pending: &[Arc<LoadedWallet>]| {
+        let own = pending.iter().map(|w| w.paths.legacy_wallet_file());
+        let shared = engine.file.exists().then(|| engine.file.clone());
+        shared.into_iter().chain(own).collect::<Vec<_>>()
+    };
+    let locked = passphrase.is_some() && files(&pending).iter().any(|f| file_is_encrypted(f));
+    while !pending.is_empty() {
+        remove_file(&merging)?;
+        let inputs = files(&pending).into_iter().map(|file| {
+            let unlock = unlock_for(&file, passphrase);
+            (FileStore::new(file), unlock)
+        });
+        let encryption = match passphrase {
+            Some(passphrase) => {
+                Encryption::Passphrase(EncryptionConfig::new(passphrase.to_owned()))
+            }
+            None => Encryption::None,
+        };
+        let merged =
+            LightClient::builder(chain).merge_stores(FileStore::new(&merging), inputs, encryption);
+        let error = match merged {
+            Ok(MergedClient { client, ids }) => {
+                if locked && !files(&pending).iter().any(|f| file_is_encrypted(f)) {
+                    let _ = client.close().await;
+                    remove_file(&merging)?;
+                    return Err(anyhow!("incorrect passphrase"));
+                }
+                for (wallet, ids) in pending.iter().zip(&ids[base..]) {
+                    let mut meta = wallet.meta.write().await;
+                    if let (None, Some(id)) = (&meta.fingerprint, ids.values().next()) {
+                        let key = client.wallet(*id).viewing_key(AccountId::ZERO).await;
+                        let identity = key.ok().and_then(|ufvk| parse_ufvk(&ufvk).ok());
+                        meta.fingerprint = identity.map(|identity| identity.fingerprint);
+                        meta.save(&wallet.paths.meta_file)?;
+                    }
+                }
+                client.close().await.map_err(|e| anyhow!("{e}"))?;
+                std::fs::rename(&merging, &engine.file)?;
+                for wallet in &pending {
+                    let _ = std::fs::remove_dir_all(&wallet.paths.wallet_dir);
+                }
+                tracing::info!(
+                    network = ?engine.network,
+                    "merged {} wallet files into one",
+                    pending.len()
+                );
+                break;
+            }
+            Err(e) => e,
+        };
+        let input = match &error {
+            MergeStoresError::Open { input, .. }
+            | MergeStoresError::Merge(
+                MergeError::Wallet { input, .. }
+                | MergeError::ChainConflict { input, .. }
+                | MergeError::Tree { input, .. },
+            ) => *input,
+            _ => return Err(anyhow!("{error}")),
+        };
+        if input >= base {
+            failed.push((pending.remove(input - base), anyhow!("{error}")));
+        } else if matches!(error, MergeStoresError::Open { .. }) {
+            return Err(anyhow!("{error}"));
+        } else {
+            let reason = error.to_string();
+            failed.extend(pending.drain(..).map(|w| (w, anyhow!("{reason}"))));
+        }
+    }
+    remove_file(&merging)?;
+
+    if !engine.file.exists() {
+        return Ok(failed);
+    }
+    let uri = parse_indexer_uri(&engine.indexer_uri.read().await);
+    let unlock = unlock_for(&engine.file, passphrase);
+    let client = LightClient::open(FileStore::new(&engine.file), chain, uri, unlock)
+        .await
+        .map_err(|e| anyhow!("{e:?}"))?;
+    let ids = wallet_ids(&client).await;
+    for wallet in members {
+        let mut meta = wallet.meta.write().await;
+        let fingerprint = meta.fingerprint.as_deref().unwrap_or(&wallet.id);
+        wallet.bind(ids.get(fingerprint).copied());
+        if wallet.is_open() && meta.encrypted != client.is_encrypted() {
+            meta.encrypted = client.is_encrypted();
+            meta.save(&wallet.paths.meta_file)?;
+        }
+    }
+    *slot = Some(client);
+    let (merged_before, failed): (Vec<_>, Vec<_>) =
+        failed.into_iter().partition(|(wallet, _)| wallet.is_open());
+    for (wallet, _) in merged_before {
+        let _ = std::fs::remove_dir_all(&wallet.paths.wallet_dir);
+    }
+    Ok(failed)
+}
+
+/// The notes and coins of one Wallet as Ironwood, Orchard, Sapling and
+/// transparent. The client lists those of every Wallet it holds.
+async fn outputs_of(
+    client: &LightClient,
+    wallet_id: WalletId,
+) -> (
+    NoteSummaries,
+    NoteSummaries,
+    NoteSummaries,
+    Vec<CoinSummary>,
+) {
+    let mut ironwood = client.note_summaries::<IronwoodNote>(true).await;
+    let mut orchard = client.note_summaries::<OrchardNote>(true).await;
+    let mut sapling = client.note_summaries::<SaplingNote>(true).await;
+    let mut coins = client.coin_summaries(true).await;
+    for notes in [&mut ironwood, &mut orchard, &mut sapling] {
+        notes.retain(|n| n.account_id.wallet_id == wallet_id);
+    }
+    coins.retain(|c| c.account_id.wallet_id == wallet_id);
+    (ironwood, orchard, sapling, coins)
+}
+
+/// The ID of each wallet in a client, by the fingerprint of its viewing key.
+async fn wallet_ids(client: &LightClient) -> HashMap<String, WalletId> {
+    let mut ids = HashMap::new();
+    for summary in client.wallets().await {
+        let key = client
+            .wallet(summary.wallet_id)
+            .viewing_key(AccountId::ZERO)
+            .await;
+        if let Some(identity) = key.ok().and_then(|ufvk| parse_ufvk(&ufvk).ok()) {
+            ids.insert(identity.fingerprint, summary.wallet_id);
+        }
+    }
+    ids
 }
 
 fn display_label(meta: &Meta, id: &str) -> String {
@@ -342,13 +584,33 @@ struct RoundView {
     synced_height: u32,
     chain_tip: u32,
     in_flight: Vec<Batch>,
+    /// The scanned block ranges, merged and in height order. Unknown until the
+    /// scheduler sends its first plan.
+    scanned: Option<Vec<Range<u32>>>,
     /// Recent committed batches as (outputs, timing), for the scan/commit rates.
     timing_log: VecDeque<(u64, ScanTiming)>,
     /// Recent commits as (time, cumulative outputs), for the overall ETA rate.
     aggregate_log: VecDeque<(Instant, u64)>,
+    /// The last block each wallet of the client had scanned when the round began.
+    started_at: HashMap<WalletId, Option<u32>>,
+    /// Whether the shared scan of this session is at the tip and its Wallets were
+    /// finished. The scan for the Wallets that are behind follows.
+    tip_reached: bool,
 }
 
 impl RoundView {
+    /// The first block a Wallet has left to scan in this round. `shared` is the
+    /// start of the shared scan. A Wallet that is behind starts lower, after its
+    /// own last scanned block or at its Birthday.
+    async fn start_of(&self, w: &LoadedWallet, shared: u32) -> u32 {
+        let scanned = w.wallet_id().and_then(|id| self.started_at.get(&id));
+        match scanned {
+            Some(Some(height)) => shared.min(height + 1),
+            None if !w.behind.load(Ordering::SeqCst) => shared,
+            _ => shared.min(w.meta.read().await.birthday_height),
+        }
+    }
+
     fn percent(&self) -> u8 {
         if self.total_outputs == 0 {
             return 0;
@@ -433,6 +695,15 @@ impl RoundView {
             percent: self.percent(),
             scanned_outputs: Some(self.scanned_outputs),
             total_outputs: Some(self.total_outputs),
+            scanned_ranges: self.scanned.as_ref().map(|ranges| {
+                ranges
+                    .iter()
+                    .map(|r| ScannedRange {
+                        start: r.start,
+                        end: r.end,
+                    })
+                    .collect()
+            }),
             last_synced_at: None,
         }
     }
@@ -468,6 +739,8 @@ struct RoundError {
     /// (docs/adr/0010). Only that guard sets it; mid-round pepper-sync failures
     /// never do.
     wrong_chain: bool,
+    /// The id of the Wallet whose Anchor the Indexer does not carry.
+    wallet: Option<String>,
 }
 
 impl From<anyhow::Error> for RoundError {
@@ -478,6 +751,7 @@ impl From<anyhow::Error> for RoundError {
             message: e.to_string(),
             unreachable: false,
             wrong_chain: false,
+            wallet: None,
         }
     }
 }
@@ -670,6 +944,36 @@ async fn observe_chain(uri: &http::Uri, anchor_height: Option<u32>) -> Result<Ch
     })
 }
 
+/// Hold an Indexer against the Anchor of each Wallet (docs/adr/0010), with one
+/// look at it for each. Returns the first Wallet whose Anchor it does not carry,
+/// with the detail. An `Err` is an outage, never a chain verdict.
+async fn wrong_chain_for(
+    uri: &http::Uri,
+    wallets: &[Arc<LoadedWallet>],
+) -> Result<Option<(Arc<LoadedWallet>, String)>> {
+    for wallet in wallets {
+        let (anchor_height, anchor_hash, scan_target_height) = {
+            let meta = wallet.meta.read().await;
+            (
+                meta.anchor_height,
+                meta.anchor_hash.clone(),
+                meta.scan_target_height,
+            )
+        };
+        let obs = observe_chain(uri, anchor_hash.as_ref().map(|_| anchor_height)).await?;
+        let verdict = chain_verdict(
+            anchor_height,
+            anchor_hash.as_deref(),
+            scan_target_height,
+            &obs,
+        );
+        if let ChainVerdict::WrongChain { detail } = verdict {
+            return Ok(Some((Arc::clone(wallet), detail)));
+        }
+    }
+    Ok(None)
+}
+
 /// Methods the daemon answers while the GUI session is locked: lifecycle, auth, and
 /// the event subscription. Everything else (wallet reads, indexer changes) is refused
 /// until `unlock`. An allowlist, so a newly added method defaults to gated.
@@ -681,6 +985,9 @@ impl WalletService {
 
     /// Build the service, registering every Wallet on disk. Plaintext ones open and
     /// start syncing here; encrypted ones wait for `unlock`.
+    ///
+    /// The Wallets of a Network share one Indexer (docs/adr/0016). Where their
+    /// metas disagree, the Selected Wallet's wins, else the first Wallet's.
     pub async fn load(paths: Paths, notifier: Arc<dyn Notifier>) -> Result<Arc<Self>> {
         paths.ensure_dirs()?;
         if let Err(e) = paths.migrate_legacy_if_needed() {
@@ -692,6 +999,7 @@ impl WalletService {
         let service = Arc::new(Self {
             notifier,
             wallets: RwLock::new(HashMap::new()),
+            engines: RwLock::new(Vec::new()),
             events,
             discreet: AtomicBool::new(false),
             price_cache: RwLock::new(price_cache),
@@ -707,27 +1015,37 @@ impl WalletService {
         });
 
         let mut selected = service.paths.read_selected_id()?;
-        let mut wallets = HashMap::new();
+        let mut metas = Vec::new();
         for id in service.paths.list_wallet_ids()? {
             let scoped = service.paths.for_wallet(&id);
-            let Some(meta) = Meta::load(&scoped.meta_file)? else {
-                continue;
-            };
-            wallets.insert(id.clone(), Arc::new(LoadedWallet::new(id, scoped, meta)));
+            if let Some(meta) = Meta::load(&scoped.meta_file)? {
+                metas.push((id, scoped, meta));
+            }
         }
         // A missing or dangling pointer settles on the first Wallet, so the GUI
         // never opens on nothing while Wallets exist.
         if selected
             .as_deref()
-            .is_none_or(|id| !wallets.contains_key(id))
+            .is_none_or(|id| !metas.iter().any(|(known, ..)| known == id))
         {
-            let mut ids: Vec<&String> = wallets.keys().collect();
-            ids.sort();
-            selected = ids.first().map(|id| id.to_string());
+            selected = metas.first().map(|(id, ..)| id.clone());
             match &selected {
                 Some(id) => service.paths.write_selected_id(id)?,
                 None => service.paths.clear_selected_id()?,
             }
+        }
+
+        metas.sort_by_key(|(id, ..)| selected.as_deref() != Some(id.as_str()));
+        let mut wallets = HashMap::new();
+        for (id, scoped, mut meta) in metas {
+            let engine = service.engine(meta.network, &meta.indexer_uri).await;
+            let indexer_uri = engine.indexer_uri.read().await.clone();
+            if meta.indexer_uri != indexer_uri {
+                meta.indexer_uri = indexer_uri;
+                meta.save(&scoped.meta_file)?;
+            }
+            let wallet = LoadedWallet::new(id.clone(), scoped, meta, engine);
+            wallets.insert(id, Arc::new(wallet));
         }
 
         // Discreet mode is app-wide (docs/adr/0009). Seed it from the shared
@@ -747,30 +1065,24 @@ impl WalletService {
         if !had_settings && discreet {
             Settings { discreet }.save(settings_file)?;
         }
+        *service.wallets.write().await = wallets;
 
         let mut any_encrypted = false;
-        for wallet in wallets.values() {
-            if wallet.meta.read().await.encrypted {
+        let engines = service.engines.read().await.clone();
+        for engine in engines {
+            let mut encrypted = false;
+            for wallet in service.members(&engine).await {
+                encrypted |= wallet.meta.read().await.encrypted;
+            }
+            if encrypted {
                 any_encrypted = true;
                 continue;
             }
-            match wallet.open(Unlock::Plaintext).await {
-                Ok(()) => {
-                    tracing::info!(id = %wallet.id, "loaded plaintext wallet from disk");
-                    // Prime the read cache before the sync loop starts contending
-                    // for the wallet, so the GUI's opening queries are instant.
-                    service.refresh_snapshot(wallet).await;
-                    service.spawn_sync_loop(wallet);
-                }
-                Err(e) => {
-                    tracing::warn!(id = %wallet.id, "wallet load failed: {e}");
-                    *wallet.unavailable.write().await = Some(e.to_string());
-                }
-            }
+            let failed = service.open_engine(&engine, None).await;
+            service.start_opened(&engine, failed).await;
         }
-        *service.wallets.write().await = wallets;
         // An encrypted store starts the session locked: the metas are held but no
-        // encrypted client opens until the GUI sends the Passphrase via `unlock`.
+        // encrypted file opens until the GUI sends the Passphrase via `unlock`.
         service.encrypted.store(any_encrypted, Ordering::SeqCst);
         if any_encrypted {
             tracing::info!("encrypted wallets on disk, waiting for unlock");
@@ -780,6 +1092,59 @@ impl WalletService {
         Ok(service)
     }
 
+    /// The engine of a Network, made on first use with `indexer_uri`.
+    async fn engine(&self, network: Network, indexer_uri: &str) -> Arc<Engine> {
+        let mut engines = self.engines.write().await;
+        if let Some(engine) = engines.iter().find(|e| e.network == network) {
+            return Arc::clone(engine);
+        }
+        let file = self.paths.engine_file(network);
+        let engine = Arc::new(Engine::new(network, file, indexer_uri.to_owned()));
+        engines.push(Arc::clone(&engine));
+        engine
+    }
+
+    /// Every Wallet of an engine's Network, in id order.
+    async fn members(&self, engine: &Engine) -> Vec<Arc<LoadedWallet>> {
+        let mut wallets = self.all_wallets().await;
+        wallets.retain(|w| w.engine.network == engine.network);
+        wallets
+    }
+
+    /// The Wallets an engine's client has open, in id order.
+    async fn open_members(&self, engine: &Engine) -> Vec<Arc<LoadedWallet>> {
+        let mut wallets = self.members(engine).await;
+        wallets.retain(|w| w.is_open());
+        wallets
+    }
+
+    /// Open the wallet file of a Network and bind each of its Wallets to its ID in
+    /// the client. Returns the Wallets the client does not have, each with the
+    /// reason. A file that does not open leaves the engine closed and puts every
+    /// Wallet of the Network in that list.
+    async fn open_engine(
+        &self,
+        engine: &Engine,
+        passphrase: Option<&str>,
+    ) -> Vec<(Arc<LoadedWallet>, anyhow::Error)> {
+        let members = self.members(engine).await;
+        match open_file(engine, &members, passphrase).await {
+            Ok(mut failed) => {
+                for wallet in &members {
+                    if !wallet.is_open() && !failed.iter().any(|(w, _)| Arc::ptr_eq(w, wallet)) {
+                        let missing = anyhow!("the wallet file does not have this Wallet");
+                        failed.push((Arc::clone(wallet), missing));
+                    }
+                }
+                failed
+            }
+            Err(e) => {
+                let reason = format!("{e:#}");
+                let failed = members.into_iter().map(|w| (w, anyhow!("{reason}")));
+                failed.collect()
+            }
+        }
+    }
     async fn wallet(&self, id: &str) -> Result<Arc<LoadedWallet>> {
         self.wallets
             .read()
@@ -814,7 +1179,7 @@ impl WalletService {
         let mut out = Vec::new();
         for wallet in self.all_wallets().await {
             let meta = wallet.meta.read().await;
-            let sync = if wallet.is_open().await {
+            let sync = if wallet.is_open() {
                 Some(wallet.sync.read().await.clone())
             } else {
                 None
@@ -1034,20 +1399,15 @@ impl WalletService {
         // The client Mutex is held across the wallet reads, since the client no
         // longer hands out its lock. The sync loop's poll arm takes the same Mutex
         // every second, so the deadline also bounds how long this can stall it.
-        let guard = w.client.lock().await;
-        let Some(client) = guard.as_ref() else {
+        let guard = w.engine.client.lock().await;
+        let (Some(client), Some(wallet_id)) = (guard.as_ref(), w.wallet_id()) else {
             return Vec::new();
         };
         let reads = async {
-            (
-                client.transaction_summaries(false).await,
-                client.note_summaries::<IronwoodNote>(true).await,
-                client.note_summaries::<OrchardNote>(true).await,
-                client.note_summaries::<SaplingNote>(true).await,
-                client.coin_summaries(true).await,
-            )
+            let summaries = client.wallet(wallet_id).transactions(false).await;
+            (summaries, outputs_of(client, wallet_id).await)
         };
-        let Ok((summaries, ironwood, orchard, sapling, coins)) =
+        let Ok((summaries, (ironwood, orchard, sapling, coins))) =
             tokio::time::timeout(NOTES_READ_TIMEOUT, reads).await
         else {
             tracing::debug!("wallet lock busy past the notes deadline, serving the cached list");
@@ -1143,14 +1503,13 @@ impl WalletService {
     /// points (load, import, unlock, end of a sync round), never on a client
     /// request path.
     async fn refresh_snapshot(&self, w: &LoadedWallet) {
-        let guard = w.client.lock().await;
-        let Some(client) = guard.as_ref() else { return };
+        let guard = w.engine.client.lock().await;
+        let (Some(client), Some(wallet_id)) = (guard.as_ref(), w.wallet_id()) else {
+            return;
+        };
 
-        let summaries = client.transaction_summaries(true).await.ok();
-        let ironwood = client.note_summaries::<IronwoodNote>(true).await;
-        let orchard = client.note_summaries::<OrchardNote>(true).await;
-        let sapling = client.note_summaries::<SaplingNote>(true).await;
-        let coins = client.coin_summaries(true).await;
+        let summaries = client.wallet(wallet_id).transactions(true).await.ok();
+        let (ironwood, orchard, sapling, coins) = outputs_of(client, wallet_id).await;
         if let Some(summaries) = &summaries {
             let spends = spends_by_tx(summaries);
             let change: HashSet<(TxId, Pool, u32)> = [
@@ -1186,7 +1545,7 @@ impl WalletService {
                 .collect();
         }
         let mut confirmed_total = None;
-        if let Ok(bal) = client.account_balance(AccountId::ZERO).await {
+        if let Ok(bal) = client.wallet(wallet_id).balance(AccountId::ZERO).await {
             confirmed_total = Some(total_confirmed_zats(&bal));
             *w.balance.write().await = Some(map_balance(&bal));
         }
@@ -1194,7 +1553,8 @@ impl WalletService {
         let chain = client.chain_type();
         let sapling_closes_at = chain.activation_height(NetworkUpgrade::Nu8).map(u32::from);
         let named = w.meta.read().await.addresses.clone();
-        let addresses = client.transparent_addresses().await;
+        let mut addresses = client.transparent_addresses().await;
+        addresses.retain(|id, _| id.account_id().wallet_id == wallet_id);
         let unified = client.unified_addresses().await;
         let addrs = {
             let times: HashMap<TxId, u64> = summaries
@@ -1228,8 +1588,10 @@ impl WalletService {
                 })
                 .collect();
             let shielded = unified.into_iter().filter_map(|(id, ua)| match id {
-                WalletUnifiedAddressId::Shielded(id) => Some((id, ua)),
-                WalletUnifiedAddressId::PqTransparent(_) => None,
+                WalletUnifiedAddressId::Shielded(id) if id.account_id.wallet_id == wallet_id => {
+                    Some((id, ua))
+                }
+                _ => None,
             });
             let unified = shielded.map(|(id, ua)| {
                 let receivers = ua.address();
@@ -1308,13 +1670,13 @@ impl WalletService {
     /// it.
     async fn preview_address(&self) -> Result<AddressPreview> {
         let w = self.selected_or_err().await?;
-        let guard = w.client.lock().await;
-        let client = guard
-            .as_ref()
-            .ok_or_else(|| anyhow!("this Wallet is not open"))?;
+        let guard = w.engine.client.lock().await;
+        let (Some(client), Some(wallet_id)) = (guard.as_ref(), w.wallet_id()) else {
+            return Err(anyhow!("this Wallet is not open"));
+        };
         let chain = client.chain_type();
         let keys = client
-            .wallet(WalletId::FIRST)
+            .wallet(wallet_id)
             .export()
             .await
             .map_err(|e| anyhow!("this Wallet has no keys: {e}"))?;
@@ -1324,8 +1686,10 @@ impl WalletService {
             .await
             .into_keys()
             .filter_map(|id| match id {
-                WalletUnifiedAddressId::Shielded(id) => Some(id.address_index + 1),
-                WalletUnifiedAddressId::PqTransparent(_) => None,
+                WalletUnifiedAddressId::Shielded(id) if id.account_id.wallet_id == wallet_id => {
+                    Some(id.address_index + 1)
+                }
+                _ => None,
             })
             .max()
             .unwrap_or(0);
@@ -1336,13 +1700,16 @@ impl WalletService {
         let addresses = client.transparent_addresses().await;
         let newest = addresses
             .iter()
+            .filter(|(id, _)| id.account_id().wallet_id == wallet_id)
             .filter(|(id, _)| id.scope() == TransparentScope::External)
             .max_by_key(|(id, _)| id.address_index());
         let transparent = match newest {
             Some((id, address)) => {
                 let index = id.address_index().index();
                 let paid = client.coin_summaries(true).await.iter().any(|coin| {
-                    coin.scope == TransparentScope::External && coin.address_index == index
+                    coin.account_id.wallet_id == wallet_id
+                        && coin.scope == TransparentScope::External
+                        && coin.address_index == index
                 });
                 if paid {
                     index.checked_add(1).and_then(|next| {
@@ -1373,32 +1740,31 @@ impl WalletService {
     async fn new_address(&self, args: NewAddressArgs) -> Result<WalletAddress> {
         let w = self.selected_or_err().await?;
         let id = {
-            let mut guard = w.client.lock().await;
-            let client = guard
-                .as_mut()
-                .ok_or_else(|| anyhow!("this Wallet is not open"))?;
+            let mut guard = w.engine.client.lock().await;
+            let (Some(client), Some(wallet_id)) = (guard.as_mut(), w.wallet_id()) else {
+                return Err(anyhow!("this Wallet is not open"));
+            };
+            let account = wallet_id.first_account();
             match args.kind {
                 AddressKind::Unified => {
                     let (made, _) = client
                         .generate_unified_address(
                             ReceiverSelection::orchard_only(),
                             revision_of(args.revision),
-                            AccountId::ZERO,
+                            account,
                         )
                         .await
                         .map_err(|e| anyhow!("couldn't make the address: {e}"))?;
                     address_id(AddressKind::Unified, made.address_index)
                 }
                 AddressKind::Transparent => {
-                    let index = match client
-                        .generate_transparent_address(AccountId::ZERO, true)
-                        .await
-                    {
+                    let index = match client.generate_transparent_address(account, true).await {
                         Ok((made, _)) => made.address_index().index(),
                         Err(KeyError::GapError) => client
                             .transparent_addresses()
                             .await
                             .keys()
+                            .filter(|id| id.account_id().wallet_id == wallet_id)
                             .filter(|id| id.scope() == TransparentScope::External)
                             .map(|id| id.address_index().index())
                             .max()
@@ -1452,6 +1818,11 @@ impl WalletService {
         Ok(addresses.clone())
     }
 
+    /// Import a UFVK as a new Wallet. The first Wallet of a Network creates the
+    /// wallet file of that Network. A later one joins the open file, and the sync
+    /// then scans the blocks from its Birthday for it alone (docs/adr/0016). A
+    /// re-import of a key that the file already has scans it again from the new
+    /// Birthday.
     async fn import_ufvk(self: &Arc<Self>, args: ImportUfvkArgs) -> Result<WalletState> {
         // ADR-0002: the network is derived from the key, never trusted from the
         // client. Reject any disagreement between the key and the requested
@@ -1470,13 +1841,19 @@ impl WalletService {
             ));
         }
 
+        // A first import into a store that still holds closed encrypted Wallets
+        // (an import taken while locked) opens them with the same Passphrase.
         let held = self.session_passphrase.lock().await.clone();
         let passphrase = match held {
             Some(p) => p,
-            None => Zeroizing::new(
-                args.passphrase
-                    .ok_or_else(|| anyhow!("no passphrase provided for the first import"))?,
-            ),
+            None => {
+                let given = args
+                    .passphrase
+                    .ok_or_else(|| anyhow!("no passphrase provided for the first import"))?;
+                let passphrase = Zeroizing::new(given);
+                self.open_closed(&passphrase).await?;
+                passphrase
+            }
         };
 
         let chain = chain_of(args.network);
@@ -1519,98 +1896,165 @@ impl WalletService {
             addresses: BTreeMap::new(),
         };
 
-        // Each UFVK lands under wallets/<fingerprint>/. A re-import of the same key
-        // retires the running Wallet and overwrites its dir.
         let id = identity.fingerprint.clone();
-        if let Some(previous) = self.wallets.write().await.remove(&id) {
-            previous.retire().await;
+        let engine = self.engine(args.network, &args.indexer_uri).await;
+        let is_open = engine.client.lock().await.is_some();
+        if is_open && *engine.indexer_uri.read().await != args.indexer_uri {
+            self.switch_indexer(&engine, &args.indexer_uri).await?;
         }
+
+        self.wallets.write().await.remove(&id);
         let wallet_paths = self.paths.for_wallet(&id);
         let _ = std::fs::remove_dir_all(&wallet_paths.wallet_dir);
         let _ = std::fs::remove_file(&wallet_paths.notified_file);
+
+        let mut slot = engine.client.lock().await;
+        let previous = match slot.as_ref() {
+            Some(client) => wallet_ids(client).await.get(&id).copied(),
+            None => None,
+        };
+        if let Some(previous) = previous {
+            engine.remove_wallet(&mut slot, previous).await?;
+        }
+        let encryption = EncryptionConfig::new(String::clone(&passphrase));
+        let (wallet_id, joined) = match slot.as_mut() {
+            Some(client) => {
+                if !client.is_encrypted() {
+                    client
+                        .set_passphrase(encryption)
+                        .await
+                        .map_err(|e| anyhow!("couldn't encrypt the wallet file: {e}"))?;
+                    for member in self.open_members(&engine).await {
+                        let mut meta = member.meta.write().await;
+                        meta.encrypted = true;
+                        meta.save(&member.paths.meta_file)?;
+                    }
+                }
+                let imported = client
+                    .import_ufvk(args.ufvk, BlockHeight::from_u32(birthday))
+                    .await;
+                let wallet_id = imported.map_err(|e| match e {
+                    WalletImportError::AlreadyInWallet(_) => {
+                        anyhow!("another Wallet of this network has one of the keys of this UFVK")
+                    }
+                    e => anyhow!("the wallet file refused the key: {e}"),
+                })?;
+                (wallet_id, true)
+            }
+            None => {
+                if engine.file.exists() {
+                    if !self.members(&engine).await.is_empty() {
+                        return Err(anyhow!(
+                            "the wallet file of this network does not open. Remove its Wallets first."
+                        ));
+                    }
+                    remove_file(&engine.file)?;
+                }
+                *engine.indexer_uri.write().await = args.indexer_uri.clone();
+                // `create` writes the wallet file before it returns, so a caller can
+                // rely on the wallet existing the moment import returns.
+                let client = LightClient::create(
+                    FileStore::new(&engine.file),
+                    chain,
+                    indexer_uri,
+                    WalletConfig::Ufvk {
+                        ufvk: args.ufvk,
+                        birthday: Birthday::Height(birthday),
+                        wallet_settings: wallet_settings(),
+                    },
+                    Encryption::Passphrase(encryption),
+                )
+                .await
+                .map_err(|e| anyhow!("client creation failed: {e:?}"))?;
+                *slot = Some(client);
+                (WalletId::FIRST, false)
+            }
+        };
+        drop(slot);
+
         wallet_paths.ensure_dirs()?;
-
-        // `create` writes the wallet file before it returns, so a caller can rely
-        // on the wallet existing the moment import returns.
-        let client = LightClient::create(
-            FileStore::new(wallet_paths.wallet_file()),
-            chain,
-            indexer_uri,
-            WalletConfig::Ufvk {
-                ufvk: args.ufvk,
-                birthday: Birthday::Height(birthday),
-                wallet_settings: wallet_settings(),
-            },
-            Encryption::Passphrase(EncryptionConfig::new(String::clone(&passphrase))),
-        )
-        .await
-        .map_err(|e| anyhow!("client creation failed: {e:?}"))?;
-
         meta.save(&wallet_paths.meta_file)?;
-        let wallet = Arc::new(LoadedWallet::new(id.clone(), wallet_paths, meta));
-        *wallet.client.lock().await = Some(client);
+        let wallet = LoadedWallet::new(id.clone(), wallet_paths, meta, Arc::clone(&engine));
+        let wallet = Arc::new(wallet);
+        wallet.bind(Some(wallet_id));
+        wallet.behind.store(joined, Ordering::SeqCst);
+        wallet.set_sync(|s| s.state = SyncState::STARTING).await;
         self.wallets
             .write()
             .await
             .insert(id.clone(), Arc::clone(&wallet));
         self.paths.write_selected_id(&id)?;
 
-        *self.session_passphrase.lock().await = Some(passphrase.clone());
+        *self.session_passphrase.lock().await = Some(passphrase);
         self.encrypted.store(true, Ordering::SeqCst);
         self.session_locked.store(false, Ordering::SeqCst);
         // Prime the cache (empty history, fixed addresses, zero balance) so the
         // GUI's post-import queries don't block on the starting scan.
         self.refresh_snapshot(&wallet).await;
-        self.spawn_sync_loop(&wallet);
-        // A first import into a store that still holds closed encrypted Wallets
-        // (an import taken while locked) opens them with the same Passphrase.
-        let (opened, failed) = self.open_closed(&passphrase).await;
-        self.start_opened(opened, failed).await;
+        if joined {
+            engine.restart.notify_one();
+        } else {
+            self.spawn_sync_loop(&engine);
+        }
 
         Ok(self.wallet_state().await)
     }
 
-    /// Try the Passphrase on every encrypted Wallet still closed and not
-    /// Unavailable. Returns the ones it opened and the ones it did not.
-    async fn open_closed(
-        &self,
-        passphrase: &str,
-    ) -> (
-        Vec<Arc<LoadedWallet>>,
-        Vec<(Arc<LoadedWallet>, anyhow::Error)>,
-    ) {
-        let mut opened = Vec::new();
-        let mut failed = Vec::new();
-        for wallet in self.all_wallets().await {
-            if !wallet.meta.read().await.encrypted
-                || wallet.is_open().await
-                || wallet.unavailable.read().await.is_some()
-            {
+    /// Open every closed wallet file with the Passphrase and bring its Wallets
+    /// into Tip-follow. Fails when files wait for the Passphrase and it opens none
+    /// of them. A Wallet the Passphrase opens every other Wallet with but not this
+    /// one is an invariant violation (docs/adr/0011): that Wallet becomes
+    /// Unavailable rather than blocking the rest.
+    async fn open_closed(self: &Arc<Self>, passphrase: &str) -> Result<()> {
+        let mut tried = Vec::new();
+        let engines = self.engines.read().await.clone();
+        for engine in engines {
+            if engine.client.lock().await.is_some() {
                 continue;
             }
-            match wallet.open(Unlock::Passphrase(passphrase.to_owned())).await {
-                Ok(()) => opened.push(wallet),
-                Err(e) => failed.push((wallet, e)),
+            let mut waiting = false;
+            for wallet in self.members(&engine).await {
+                waiting |= wallet.unavailable.read().await.is_none();
+            }
+            if waiting {
+                let failed = self.open_engine(&engine, Some(passphrase)).await;
+                tried.push((engine, failed));
             }
         }
-        (opened, failed)
+        let mut opened = false;
+        for (engine, _) in &tried {
+            opened |= engine.client.lock().await.is_some();
+        }
+        if !opened && tried.iter().any(|(_, failed)| !failed.is_empty()) {
+            return Err(anyhow!("incorrect passphrase"));
+        }
+        for (engine, failed) in tried {
+            self.start_opened(&engine, failed).await;
+        }
+        Ok(())
     }
 
-    /// Bring freshly opened Wallets into Tip-follow, and mark the ones the held
-    /// Passphrase did not open as Unavailable rather than blocking the rest.
+    /// Mark the Wallets a wallet file did not open as Unavailable, and bring the
+    /// ones it did open into Tip-follow.
     async fn start_opened(
         self: &Arc<Self>,
-        opened: Vec<Arc<LoadedWallet>>,
+        engine: &Arc<Engine>,
         failed: Vec<(Arc<LoadedWallet>, anyhow::Error)>,
     ) {
         for (wallet, e) in failed {
-            tracing::warn!(id = %wallet.id, "the held passphrase does not open this wallet: {e}");
-            *wallet.unavailable.write().await = Some(format!("unlock failed: {e}"));
+            tracing::warn!(id = %wallet.id, "this wallet did not open: {e}");
+            *wallet.unavailable.write().await = Some(e.to_string());
         }
-        for wallet in &opened {
-            self.refresh_snapshot(wallet).await;
-            self.spawn_sync_loop(wallet);
+        if engine.client.lock().await.is_none() {
+            return;
         }
+        tracing::info!(network = ?engine.network, "opened the wallet file");
+        // Prime the read cache before the sync loop starts contending for the
+        // wallet, so the GUI's opening queries are instant.
+        for wallet in self.open_members(engine).await {
+            self.refresh_snapshot(&wallet).await;
+        }
+        self.spawn_sync_loop(engine);
     }
 
     /// Clear the GUI session lock once the passphrase checks out, then make sure
@@ -1618,9 +2062,7 @@ impl WalletService {
     /// Passphrase is already held (a Sign Out or a GUI quit left the clients in
     /// memory), verified offline against it; and a cold open after a restart, which
     /// decrypts every encrypted file with the one Passphrase (docs/adr/0011). A
-    /// wrong passphrase is rejected in both. A file the Passphrase opens every
-    /// other Wallet with but not this one is an invariant violation: that Wallet
-    /// becomes Unavailable rather than blocking the rest.
+    /// wrong passphrase is rejected in both.
     async fn unlock(self: &Arc<Self>, passphrase: Zeroizing<String>) -> Result<WalletState> {
         if self.session_passphrase.lock().await.is_some() {
             if self.verify_passphrase(&passphrase).await {
@@ -1635,32 +2077,16 @@ impl WalletService {
             return Ok(self.wallet_state().await);
         }
 
-        let (opened, failed) = self.open_closed(&passphrase).await;
-        if opened.is_empty() && !failed.is_empty() {
-            return Err(anyhow!("incorrect passphrase"));
-        }
-
+        self.open_closed(&passphrase).await?;
         *self.session_passphrase.lock().await = Some(passphrase);
         self.session_locked.store(false, Ordering::SeqCst);
         // Nudge the price loop: if fiat was enabled, it was parked while locked.
         self.price_restart.notify_one();
-        self.start_opened(opened, failed).await;
         Ok(self.wallet_state().await)
     }
 
-    /// Point the Selected Wallet at a different Indexer (AUZ-47). The candidate is
-    /// validated with real `GetLightdInfo`/`GetBlock` calls first (see
-    /// [`observe_chain`]): a reachable-but-not-an-indexer endpoint, and one serving a
-    /// chain without this Wallet's Anchor (docs/adr/0010), are both rejected before
-    /// anything changes. Only then is the gRPC client swapped in place, so the wallet
-    /// file is never reopened and in-flight scanned data and the autosave task
-    /// survive. The saved value is left untouched on any failure.
-    ///
-    /// The switch is handed to the Wallet's running sync loop rather than spawning
-    /// a second one: `stop_sync` ends the current round (bound to the old Indexer)
-    /// and a restart signal wakes the loop to begin a fresh round against the new
-    /// Indexer at once. Keeping a single loop means the sync task is reaped
-    /// normally, avoiding the stuck `SyncAlreadyRunning` a second loop would hit.
+    /// Point the Selected Wallet's Network at a different Indexer (AUZ-47). Every
+    /// Wallet of the Network syncs against it (docs/adr/0016).
     async fn set_indexer(&self, indexer_uri: String) -> Result<WalletState> {
         let w = self.selected_or_err().await?;
         if self.session_locked.load(Ordering::SeqCst) {
@@ -1668,36 +2094,42 @@ impl WalletService {
                 "wallet is locked; unlock before changing the indexer"
             ));
         }
+        self.switch_indexer(&w.engine, &indexer_uri).await?;
+        Ok(self.wallet_state().await)
+    }
+
+    /// Point an engine at a different Indexer. The candidate is validated with
+    /// real `GetLightdInfo`/`GetBlock` calls first (see [`observe_chain`]): a
+    /// reachable-but-not-an-indexer endpoint, and one serving a chain without the
+    /// Anchor of a Wallet of the engine (docs/adr/0010), are both rejected before
+    /// anything changes. Only then is the gRPC client swapped in place, so the wallet
+    /// file is never reopened and in-flight scanned data and the autosave task
+    /// survive. The saved value is left untouched on any failure.
+    ///
+    /// The switch is handed to the engine's running sync loop rather than spawning
+    /// a second one: `stop_sync` ends the current round (bound to the old Indexer)
+    /// and a restart signal wakes the loop to begin a fresh round against the new
+    /// Indexer at once. Keeping a single loop means the sync task is reaped
+    /// normally, avoiding the stuck `SyncAlreadyRunning` a second loop would hit.
+    async fn switch_indexer(&self, engine: &Engine, indexer_uri: &str) -> Result<()> {
         let uri: http::Uri = indexer_uri
             .parse()
             .map_err(|_| anyhow!("invalid indexer uri"))?;
 
         // Probe outside the client lock: a fresh connection plus one GetLightdInfo
-        // and one GetBlock, so a slow or dead candidate doesn't block reads on the
-        // live client. A candidate on a different chain is rejected inline; the
-        // current Indexer keeps running.
-        let (anchor_height, anchor_hash, scan_target_height) = {
-            let meta = w.meta.read().await;
-            (
-                meta.anchor_height,
-                meta.anchor_hash.clone(),
-                meta.scan_target_height,
-            )
-        };
-        let obs = observe_chain(&uri, anchor_hash.as_ref().map(|_| anchor_height)).await?;
-        if let ChainVerdict::WrongChain { detail } = chain_verdict(
-            anchor_height,
-            anchor_hash.as_deref(),
-            scan_target_height,
-            &obs,
-        ) {
+        // and one GetBlock for each Wallet, so a slow or dead candidate doesn't
+        // block reads on the live client. A candidate on a different chain is
+        // rejected inline; the current Indexer keeps running.
+        let open = self.open_members(engine).await;
+        if let Some((wallet, detail)) = wrong_chain_for(&uri, &open).await? {
+            let label = wallet.label().await;
             return Err(anyhow!(
-                "that server is serving a different chain than this Wallet synced: {detail}."
+                "that server is serving a different chain than {label} synced: {detail}."
             ));
         }
 
         {
-            let mut guard = w.client.lock().await;
+            let mut guard = engine.client.lock().await;
             let client = guard
                 .as_mut()
                 .ok_or_else(|| anyhow!("no wallet to set the indexer for"))?;
@@ -1711,55 +2143,77 @@ impl WalletService {
         }
 
         // Persist only once the new Indexer connected, so a rejected URI never sticks.
-        {
-            let mut meta = w.meta.write().await;
-            meta.indexer_uri = indexer_uri.clone();
-            meta.save(&w.paths.meta_file)?;
+        *engine.indexer_uri.write().await = indexer_uri.to_owned();
+        for wallet in self.members(engine).await {
+            let mut meta = wallet.meta.write().await;
+            meta.indexer_uri = indexer_uri.to_owned();
+            meta.save(&wallet.paths.meta_file)?;
+            drop(meta);
+            if wallet.is_open() {
+                wallet.set_sync(|s| s.state = SyncState::STARTING).await;
+            }
+            wallet.wrong_chain_notified.store(false, Ordering::SeqCst);
         }
-
-        w.set_sync(|s| s.state = SyncState::STARTING).await;
         // A switch starts a fresh episode, so a dead or wrong new Indexer notifies too.
-        if let Some(host) = indexer_host(&indexer_uri) {
+        if let Some(host) = indexer_host(indexer_uri) {
             self.unreachable_notified
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .remove(&host);
         }
-        w.wrong_chain_notified.store(false, Ordering::SeqCst);
         // Cut short any idle/backoff wait so the new round starts now.
-        w.restart.notify_one();
-
-        Ok(self.wallet_state().await)
+        engine.restart.notify_one();
+        Ok(())
     }
 
-    /// Drop a Wallet's scanned history and scan again from its Birthday. The flag
-    /// is picked up by the next round; stopping the in-flight one and waking the
-    /// loop makes that round start now. The engine does the clearing itself, so
-    /// nothing here touches the wallet file. The returned state is the Selected
-    /// Wallet's, whichever Wallet was rescanned.
+    /// Drop a Wallet's scanned history and scan again from its Birthday. The
+    /// returned state is the Selected Wallet's, whichever Wallet was rescanned.
+    ///
+    /// The only Wallet of a client is flagged, and the next round clears the
+    /// scanned history: stopping the in-flight round and waking the loop makes that
+    /// round start now. One of several is taken out of the client and put back with
+    /// its keys and addresses, so the others keep their scanned data and the sync
+    /// scans the blocks from the Birthday for this Wallet alone.
     async fn rescan(&self, id: &str) -> Result<WalletState> {
         let w = self.wallet(id).await?;
         if let Some(reason) = w.unavailable.read().await.as_deref() {
             return Err(anyhow!("this Wallet can't be rescanned: {reason}"));
         }
-        w.rescan_pending.store(true, Ordering::SeqCst);
-        {
-            let guard = w.client.lock().await;
-            let client = guard
-                .as_ref()
-                .ok_or_else(|| anyhow!("no wallet to rescan"))?;
-            let _ = client.stop_sync();
+        let engine = &w.engine;
+        let alone = {
+            let mut guard = engine.client.lock().await;
+            let (Some(client), Some(wallet_id)) = (guard.as_mut(), w.wallet_id()) else {
+                return Err(anyhow!("no wallet to rescan"));
+            };
+            let alone = client.wallets().await.len() == 1;
+            if alone {
+                engine.rescan_pending.store(true, Ordering::SeqCst);
+                let _ = client.stop_sync();
+            } else {
+                let keys = client.wallet(wallet_id).export().await;
+                let keys = keys.map_err(|e| anyhow!("this Wallet has no keys: {e}"))?;
+                let removed = client.wallet_mut(wallet_id).remove().await;
+                removed.map_err(|e| anyhow!("couldn't clear the scanned history: {e}"))?;
+                let wallet_id = client.import_wallet(keys).await;
+                w.bind(wallet_id.as_ref().ok().copied());
+                wallet_id.map_err(|e| anyhow!("the wallet file refused the key: {e}"))?;
+            }
+            alone
+        };
+        if !alone {
+            w.behind.store(true, Ordering::SeqCst);
+            self.refresh_snapshot(&w).await;
         }
         w.set_sync(|s| {
             s.state = SyncState::STARTING;
             s.percent = 0;
         })
         .await;
-        w.restart.notify_one();
+        engine.restart.notify_one();
         Ok(self.wallet_state().await)
     }
 
-    /// Start a fresh sync round for a Wallet now: the manual nudge behind the
+    /// Start a fresh sync round for a Wallet's Network now: the manual nudge behind the
     /// dashboard's sync error pill. The loop already retries failed rounds on its
     /// own with a growing backoff (CONTEXT.md "Tip-follow": sync is never started
     /// by hand), so all this does is end the stalled round and cut the wait short,
@@ -1776,15 +2230,18 @@ impl WalletService {
         if let Some(reason) = w.unavailable.read().await.as_deref() {
             return Err(anyhow!("this Wallet can't be restarted: {reason}"));
         }
+        let engine = &w.engine;
         {
-            let guard = w.client.lock().await;
+            let guard = engine.client.lock().await;
             let client = guard
                 .as_ref()
                 .ok_or_else(|| anyhow!("no wallet to restart sync for"))?;
             let _ = client.stop_sync();
         }
-        w.set_sync(|s| s.state = SyncState::STARTING).await;
-        w.restart.notify_one();
+        for wallet in self.open_members(engine).await {
+            wallet.set_sync(|s| s.state = SyncState::STARTING).await;
+        }
+        engine.restart.notify_one();
         Ok(self.wallet_state().await)
     }
 
@@ -1852,19 +2309,26 @@ impl WalletService {
             .collect()
     }
 
-    /// Remove one Wallet: retire its loop, drop it from the registry and wipe its
-    /// directory. The other Wallets keep syncing. When the removed one was
-    /// Selected, `select` (the GUI's most recently used other Wallet) takes over,
-    /// falling back to the first remaining one. The session Passphrase is kept so
-    /// a later Add wallet skips Set Password (docs/adr/0004).
+    /// Remove one Wallet: take it out of the wallet file of its Network, drop it
+    /// from the registry and wipe its directory. The other Wallets keep syncing,
+    /// and the file goes with the last Wallet of its Network. When the removed one
+    /// was Selected, `select` (the GUI's most recently used other Wallet) takes
+    /// over, falling back to the first remaining one. The session Passphrase is
+    /// kept so a later Add wallet skips Set Password (docs/adr/0004).
     async fn remove(&self, id: &str, select: Option<&str>) -> Result<WalletState> {
-        let wallet = self
-            .wallets
-            .write()
-            .await
-            .remove(id)
-            .ok_or_else(|| anyhow!("no wallet with id {id}"))?;
-        wallet.retire().await;
+        let wallet = self.wallet(id).await?;
+        let engine = &wallet.engine;
+        {
+            let mut slot = engine.client.lock().await;
+            match wallet.wallet_id() {
+                Some(wallet_id) => engine.remove_wallet(&mut slot, wallet_id).await?,
+                None if slot.is_none() && self.members(engine).await.len() == 1 => {
+                    remove_file(&engine.file)?
+                }
+                None => {}
+            }
+        }
+        self.wallets.write().await.remove(id);
         let _ = std::fs::remove_dir_all(self.paths.wallets_dir.join(id));
 
         if self.paths.read_selected_id()?.as_deref() == Some(id) {
@@ -1884,11 +2348,12 @@ impl WalletService {
     /// Wipe every Wallet and forget the Passphrase: the way out of a forgotten
     /// Passphrase, since encrypted Wallets cannot be recovered (docs/adr/0004).
     async fn start_over(&self) -> Result<()> {
-        let wallets: Vec<_> = self.wallets.write().await.drain().map(|(_, w)| w).collect();
-        for wallet in wallets {
-            wallet.retire().await;
-            let _ = std::fs::remove_dir_all(self.paths.wallets_dir.join(&wallet.id));
+        self.wallets.write().await.clear();
+        let engines: Vec<_> = self.engines.write().await.drain(..).collect();
+        for engine in engines {
+            engine.retire().await;
         }
+        let _ = std::fs::remove_dir_all(&self.paths.wallets_dir);
         *self.session_passphrase.lock().await = None;
         self.session_locked.store(false, Ordering::SeqCst);
         self.encrypted.store(false, Ordering::SeqCst);
@@ -1933,12 +2398,12 @@ impl WalletService {
         let w = self.wallet(id).await?;
         // The wait is unbounded, since export is a one-shot the user asked for and a
         // stale answer is not an option.
-        let guard = w.client.lock().await;
-        let client = guard
-            .as_ref()
-            .ok_or_else(|| anyhow!("wallet {id} is not open"))?;
+        let guard = w.engine.client.lock().await;
+        let (Some(client), Some(wallet_id)) = (guard.as_ref(), w.wallet_id()) else {
+            return Err(anyhow!("wallet {id} is not open"));
+        };
         client
-            .wallet(WalletId::FIRST)
+            .wallet(wallet_id)
             .viewing_key(AccountId::ZERO)
             .await
             .map_err(|e| anyhow!("wallet {id} holds no viewing key: {e}"))
@@ -1973,11 +2438,11 @@ impl WalletService {
         }
     }
 
-    fn spawn_sync_loop(self: &Arc<Self>, wallet: &Arc<LoadedWallet>) {
+    fn spawn_sync_loop(self: &Arc<Self>, engine: &Arc<Engine>) {
         let service = Arc::clone(self);
-        let wallet = Arc::clone(wallet);
-        let generation = wallet.generation.load(Ordering::SeqCst);
-        tokio::spawn(async move { service.run_sync_loop(wallet, generation).await });
+        let engine = Arc::clone(engine);
+        let generation = engine.generation.load(Ordering::SeqCst);
+        tokio::spawn(async move { service.run_sync_loop(engine, generation).await });
     }
 
     /// One long-lived task per daemon. It parks while no Wallet has fiat on or none is
@@ -1992,7 +2457,7 @@ impl WalletService {
     /// Whether any open Wallet has consented to the price egress.
     async fn any_fiat_enabled(&self) -> bool {
         for wallet in self.all_wallets().await {
-            if wallet.fiat_enabled.load(Ordering::SeqCst) && wallet.is_open().await {
+            if wallet.fiat_enabled.load(Ordering::SeqCst) && wallet.is_open() {
                 return true;
             }
         }
@@ -2071,42 +2536,44 @@ impl WalletService {
         true
     }
 
-    async fn run_sync_loop(self: Arc<Self>, w: Arc<LoadedWallet>, generation: u64) {
+    async fn run_sync_loop(self: Arc<Self>, engine: Arc<Engine>, generation: u64) {
         let mut backoff = BACKOFF_MIN;
         loop {
-            if w.generation.load(Ordering::SeqCst) != generation {
-                tracing::debug!(id = %w.id, "sync loop {generation} retiring");
+            if engine.generation.load(Ordering::SeqCst) != generation {
+                tracing::debug!(network = ?engine.network, "sync loop {generation} retiring");
                 return;
             }
-            match self.sync_round(&w, generation).await {
+            match self.sync_round(&engine, generation).await {
                 Ok(()) => {
                     backoff = BACKOFF_MIN;
                     // A round got through, so the episode (if any) is over: a later one notifies again.
-                    self.clear_unreachable_episode(&w).await;
-                    w.wrong_chain_notified.store(false, Ordering::SeqCst);
-                    self.adopt_anchor_if_missing(&w).await;
+                    self.clear_unreachable_episode(&engine).await;
+                    for w in self.open_members(&engine).await {
+                        w.wrong_chain_notified.store(false, Ordering::SeqCst);
+                        self.adopt_anchor_if_missing(&w).await;
+                    }
                     // A restart signal (e.g. an Indexer change) cuts the idle wait short.
                     tokio::select! {
                         _ = tokio::time::sleep(IDLE_INTERVAL) => {}
-                        _ = w.restart.notified() => {}
+                        _ = engine.restart.notified() => {}
                     }
                 }
                 Err(e) => {
                     tracing::warn!(
-                        id = %w.id,
+                        network = ?engine.network,
                         "sync round failed: {}; unreachable={}; wrong_chain={}; backing off {backoff:?}",
                         e.message,
                         e.unreachable,
                         e.wrong_chain,
                     );
-                    self.note_round_failure(&w, e).await;
+                    self.note_round_failure(&engine, e).await;
                     // A restart signal cuts the backoff short and resets it, so switching
                     // to a working Indexer recovers at once instead of after the backoff.
                     tokio::select! {
                         _ = tokio::time::sleep(backoff) => {
                             backoff = (backoff * 2).min(BACKOFF_MAX);
                         }
-                        _ = w.restart.notified() => {
+                        _ = engine.restart.notified() => {
                             backoff = BACKOFF_MIN;
                         }
                     }
@@ -2115,9 +2582,9 @@ impl WalletService {
         }
     }
 
-    /// A round got through on this Wallet's Indexer, so that host's outage is over.
-    async fn clear_unreachable_episode(&self, w: &LoadedWallet) {
-        let host = indexer_host(&w.meta.read().await.indexer_uri);
+    /// A round got through on this engine's Indexer, so that host's outage is over.
+    async fn clear_unreachable_episode(&self, engine: &Engine) {
+        let host = indexer_host(&engine.indexer_uri.read().await);
         if let Some(host) = host {
             self.unreachable_notified
                 .lock()
@@ -2126,19 +2593,20 @@ impl WalletService {
         }
     }
 
-    /// Publish a failed round to the Wallet's status snapshot, the event stream, and
-    /// (for the actionable causes) a desktop notification. An unreachable Indexer
-    /// notifies once per host per episode, however many Wallets use it; a wrong
-    /// chain notifies once per Wallet, since the Anchor is a per-Wallet fact.
-    /// Recovery, an Indexer change, or a fresh loop re-arms both. Both alerts
-    /// bypass `notifications_enabled`: that gate covers movement toasts, and a
-    /// wallet that has silently stopped syncing is worse than an unwanted
-    /// notification.
-    async fn note_round_failure(&self, w: &LoadedWallet, err: RoundError) {
+    /// Publish a failed round to the status snapshot of each Wallet of the engine,
+    /// the event stream, and (for the actionable causes) a desktop notification. An
+    /// unreachable Indexer notifies once per host per episode, however many Wallets
+    /// use it; a wrong chain notifies once for the Wallet whose Anchor failed,
+    /// since the Anchor is a per-Wallet fact. Recovery, an Indexer change, or a
+    /// fresh loop re-arms both. Both alerts bypass `notifications_enabled`: that
+    /// gate covers movement toasts, and a wallet that has silently stopped syncing
+    /// is worse than an unwanted notification.
+    async fn note_round_failure(&self, engine: &Engine, err: RoundError) {
         let RoundError {
             message,
             unreachable,
             wrong_chain,
+            wallet,
         } = err;
         let fault = if unreachable {
             Some(SyncFault::Unreachable)
@@ -2147,21 +2615,24 @@ impl WalletService {
         } else {
             None
         };
-        w.set_sync(|s| {
-            s.state = SyncState::Error {
+        let members = self.open_members(engine).await;
+        for w in &members {
+            w.set_sync(|s| {
+                s.state = SyncState::Error {
+                    message: message.clone(),
+                    fault,
+                }
+            })
+            .await;
+            let _ = self.events.send(SyncEvent::Error {
+                wallet_id: w.id.clone(),
                 message: message.clone(),
-                fault,
-            }
-        })
-        .await;
-        let _ = self.events.send(SyncEvent::Error {
-            wallet_id: w.id.clone(),
-            message,
-            unreachable,
-            wrong_chain,
-        });
+                unreachable,
+                wrong_chain,
+            });
+        }
         if unreachable {
-            let host = indexer_host(&w.meta.read().await.indexer_uri);
+            let host = indexer_host(&engine.indexer_uri.read().await);
             let first_this_episode = {
                 let mut notified = self
                     .unreachable_notified
@@ -2181,7 +2652,10 @@ impl WalletService {
                 );
             }
         }
-        if wrong_chain && !w.wrong_chain_notified.swap(true, Ordering::SeqCst) {
+        let anchored = members
+            .iter()
+            .find(|w| wallet.as_deref() == Some(w.id.as_str()));
+        if let Some(w) = anchored.filter(|w| !w.wrong_chain_notified.swap(true, Ordering::SeqCst)) {
             let label = w.label().await;
             let _ = self.notifier.notify(
                 &format!("{label}: Wrong chain detected"),
@@ -2192,42 +2666,32 @@ impl WalletService {
     }
 
     /// The pre-round identity check (docs/adr/0010): ask the Indexer for its tip and
-    /// the block at the Wallet's anchor height, and refuse the round on a mismatch.
-    /// A server that doesn't answer is an outage, never a chain verdict.
-    async fn verify_chain_identity(&self, w: &LoadedWallet) -> Result<(), RoundError> {
-        let (indexer_uri, anchor_height, anchor_hash, scan_target_height) = {
-            let meta = w.meta.read().await;
-            (
-                meta.indexer_uri.clone(),
-                meta.anchor_height,
-                meta.anchor_hash.clone(),
-                meta.scan_target_height,
-            )
-        };
-        let uri: http::Uri = indexer_uri
-            .parse()
-            .map_err(|_| anyhow!("invalid indexer uri"))?;
-        let obs = observe_chain(&uri, anchor_hash.as_ref().map(|_| anchor_height))
-            .await
-            .map_err(|e| RoundError {
-                message: e.to_string(),
-                unreachable: true,
-                wrong_chain: false,
-            })?;
-        match chain_verdict(
-            anchor_height,
-            anchor_hash.as_deref(),
-            scan_target_height,
-            &obs,
-        ) {
-            ChainVerdict::WrongChain { detail } => Err(RoundError {
+    /// the block at the anchor height of each Wallet, and refuse the round on a
+    /// mismatch. A server that doesn't answer is an outage, never a chain verdict.
+    async fn verify_chain_identity(
+        &self,
+        engine: &Engine,
+        members: &[Arc<LoadedWallet>],
+    ) -> Result<(), RoundError> {
+        let uri = engine.indexer_uri.read().await.parse::<http::Uri>();
+        let uri = uri.map_err(|_| anyhow!("invalid indexer uri"))?;
+        let wrong = wrong_chain_for(&uri, members).await;
+        let wrong = wrong.map_err(|e| RoundError {
+            message: e.to_string(),
+            unreachable: true,
+            wrong_chain: false,
+            wallet: None,
+        })?;
+        match wrong {
+            Some((wallet, detail)) => Err(RoundError {
                 message: format!(
                     "your Indexer is serving a different chain than this Wallet synced: {detail}"
                 ),
                 unreachable: false,
                 wrong_chain: true,
+                wallet: Some(wallet.id.clone()),
             }),
-            ChainVerdict::Match | ChainVerdict::Unanchored => Ok(()),
+            None => Ok(()),
         }
     }
 
@@ -2276,20 +2740,34 @@ impl WalletService {
         }
     }
 
-    async fn sync_round(&self, w: &LoadedWallet, generation: u64) -> Result<(), RoundError> {
-        w.set_sync(|s| s.state = SyncState::STARTING).await;
+    /// One sync of an engine's client to the chain tip, for every Wallet it has
+    /// open. The Wallets that were scanned together share the progress of the
+    /// round. One that is behind them is scanned after they reach the tip and
+    /// reports its own progress (docs/adr/0016).
+    async fn sync_round(&self, engine: &Engine, generation: u64) -> Result<(), RoundError> {
+        let members = self.open_members(engine).await;
+        for w in &members {
+            w.set_sync(|s| s.state = SyncState::STARTING).await;
+        }
 
         // Refuse the round before the wallet is touched if the Indexer is on a
         // different chain (docs/adr/0010). Aborting here never takes the client
         // lock, so the wallet file stays frozen and unlock stays responsive.
-        self.verify_chain_identity(w).await?;
+        self.verify_chain_identity(engine, &members).await?;
 
-        let rescan = w.rescan_pending.swap(false, Ordering::SeqCst);
+        let rescan = engine.rescan_pending.swap(false, Ordering::SeqCst);
+        let mut view = RoundView::default();
         // Subscribe before kicking the sync task off so the SessionStarted event,
         // which carries the progress denominator, is never missed.
         let mut events = {
-            let mut guard = w.client.lock().await;
+            let mut guard = engine.client.lock().await;
             let client = guard.as_mut().ok_or_else(|| anyhow!("no wallet"))?;
+            if !rescan {
+                let scanned = client.wallets().await.into_iter();
+                view.started_at = scanned
+                    .map(|wallet| (wallet.wallet_id, wallet.scanned_height.map(u32::from)))
+                    .collect();
+            }
             let rx = client.subscribe_sync_events();
             let started = if rescan {
                 client.rescan().await
@@ -2300,10 +2778,11 @@ impl WalletService {
             rx
         };
         if rescan {
-            self.refresh_snapshot(w).await;
+            for w in &members {
+                self.refresh_snapshot(w).await;
+            }
         }
 
-        let mut view = RoundView::default();
         let mut poll = tokio::time::interval(POLL_INTERVAL);
         poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let mut flush = tokio::time::interval(PROGRESS_FLUSH);
@@ -2312,19 +2791,19 @@ impl WalletService {
         let mut stream_open = true;
 
         let result = loop {
-            // A remove or re-import bumps the generation, retiring this round.
-            if w.generation.load(Ordering::SeqCst) != generation {
+            // The removal of the last Wallet bumps the generation, retiring this round.
+            if engine.generation.load(Ordering::SeqCst) != generation {
                 return Ok(());
             }
 
             tokio::select! {
                 event = events.recv(), if stream_open => match event {
                     Ok(event) => {
-                        self.on_event(w, event, &mut view).await;
+                        self.on_event(engine, event, &mut view).await;
                         dirty = true;
                     }
                     Err(RecvError::Lagged(_)) => {
-                        self.reconcile(w, &mut view).await;
+                        self.reconcile(engine, &mut view).await;
                         dirty = true;
                     }
                     // The sender drops when the sync task ends, and the poll arm
@@ -2335,14 +2814,14 @@ impl WalletService {
                 // Coalesce the firehose of batch events into one snapshot per tick.
                 _ = flush.tick() => {
                     if dirty {
-                        self.publish_progress(w, &view).await;
+                        self.publish_progress(engine, &view).await;
                         dirty = false;
                     }
                 }
 
                 _ = poll.tick() => {
                     let report = {
-                        let mut guard = w.client.lock().await;
+                        let mut guard = engine.client.lock().await;
                         match guard.as_mut() {
                             Some(client) => client.poll_sync(),
                             None => return Ok(()),
@@ -2360,6 +2839,7 @@ impl WalletService {
                                     message: format!("sync error: {e}"),
                                     unreachable: is_unreachable(&e),
                                     wrong_chain: false,
+                                    wallet: None,
                                 })
                             }
                         },
@@ -2368,26 +2848,30 @@ impl WalletService {
             }
         };
 
-        if w.rescan_pending.load(Ordering::SeqCst) {
+        if engine.rescan_pending.load(Ordering::SeqCst) {
             return Ok(());
         }
 
-        let status = self.finalize(w, u32::from(result.sync_end_height)).await;
-        // The round is done, so the wallet lock is free: rebuild the cache before
-        // the GUI reacts to `Finished` and refetches.
-        self.refresh_snapshot(w).await;
-        let _ = self.events.send(SyncEvent::Finished {
-            wallet_id: w.id.clone(),
-            status,
-        });
+        let synced_height = u32::from(result.sync_end_height);
+        for w in self.open_members(engine).await {
+            self.finish(&w, synced_height).await;
+        }
         Ok(())
+    }
+
+    /// The Wallets the shared scan of a round covers: the open ones that are not
+    /// behind.
+    async fn scanning(&self, engine: &Engine) -> Vec<Arc<LoadedWallet>> {
+        let mut wallets = self.open_members(engine).await;
+        wallets.retain(|w| !w.behind.load(Ordering::SeqCst));
+        wallets
     }
 
     /// Fold one library event into the round view. Batch lifecycle events move the
     /// active list along. A committed range also emits a `BatchDone`, and a
     /// discovered transaction is looked up and forwarded. The coalesced `Progress`
     /// snapshot is pushed by the flush ticker, not here.
-    async fn on_event(&self, w: &LoadedWallet, event: SequencedSyncEvent, view: &mut RoundView) {
+    async fn on_event(&self, engine: &Engine, event: SequencedSyncEvent, view: &mut RoundView) {
         match event.event {
             LibSyncEvent::SessionStarted {
                 sync_start_height,
@@ -2410,11 +2894,14 @@ impl WalletService {
                 );
                 view.synced_height = u32::from(sync_start_height);
                 view.chain_tip = u32::from(tip);
+                view.tip_reached = false;
                 // Arm the live edge from the round's true start, before any tip-first
                 // batch can push synced_height past N. The crossing then fires only
                 // when the scan reaches the tip at finalize, not mid-round.
-                let target = w.scan_target().await;
-                w.notify.seed_live(u32::from(sync_start_height), target);
+                for w in self.open_members(engine).await {
+                    let start = view.start_of(&w, u32::from(sync_start_height)).await;
+                    w.notify.seed_live(start, w.scan_target().await);
+                }
                 view.in_flight.clear();
                 view.timing_log.clear();
                 view.aggregate_log.clear();
@@ -2467,6 +2954,10 @@ impl WalletService {
                 let outputs = u64::from(sapling_outputs + orchard_outputs + ironwood_outputs);
                 view.scanned_outputs += outputs;
                 view.synced_height = view.synced_height.max(range.end);
+                if let Some(scanned) = view.scanned.take() {
+                    view.scanned =
+                        Some(merged(scanned.into_iter().chain([range.clone()]).collect()));
+                }
                 view.timing_log.push_back((outputs, timing));
                 if view.timing_log.len() > TIMING_WINDOW {
                     view.timing_log.pop_front();
@@ -2483,19 +2974,22 @@ impl WalletService {
                     _ => Duration::ZERO,
                 };
                 view.in_flight.retain(|b| b.range != range);
-                let _ = self.events.send(SyncEvent::BatchDone {
-                    wallet_id: w.id.clone(),
-                    batch: BatchSummary {
-                        id: range_id(&range),
-                        start: range.start,
-                        end: range.end,
-                        priority: format!("{priority:?}"),
-                        outputs,
-                        timing: to_batch_timing(&timing, waited),
-                    },
-                });
+                let batch = BatchSummary {
+                    id: range_id(&range),
+                    start: range.start,
+                    end: range.end,
+                    priority: format!("{priority:?}"),
+                    outputs,
+                    timing: to_batch_timing(&timing, waited),
+                };
+                for w in self.scanning(engine).await {
+                    let _ = self.events.send(SyncEvent::BatchDone {
+                        wallet_id: w.id.clone(),
+                        batch: batch.clone(),
+                    });
+                }
             }
-            LibSyncEvent::TxDiscovered { txid, .. } => self.on_tx_discovered(w, txid).await,
+            LibSyncEvent::TxDiscovered { txid, .. } => self.on_tx_discovered(engine, txid).await,
             LibSyncEvent::Reorg { reverted_to } => {
                 // A reverted batch never commits, so drop any unpaired starts.
                 view.in_flight.clear();
@@ -2504,33 +2998,143 @@ impl WalletService {
             LibSyncEvent::TipMoved { to } => {
                 view.chain_tip = view.chain_tip.max(u32::from(to));
             }
-            // Advisory scheduler snapshot. The round view tracks batches, not ranges.
-            LibSyncEvent::ScanPlanUpdated { .. } => {}
-            LibSyncEvent::WalletScanned { .. } => {}
+            // Advisory scheduler snapshot. Its scanned ranges replace the tally the
+            // committed batches built, which covers a GUI that opens mid-scan.
+            LibSyncEvent::ScanPlanUpdated { ranges } => {
+                view.scanned = Some(merged(
+                    ranges
+                        .iter()
+                        .filter(|r| {
+                            matches!(
+                                r.priority(),
+                                ScanPriority::Scanned | ScanPriority::ScannedWithoutMapping
+                            )
+                        })
+                        .map(|r| height_range(r.block_range()))
+                        .collect(),
+                ));
+            }
+            LibSyncEvent::WalletScanned {
+                wallet_id,
+                scanned_height,
+                end_height,
+            } => {
+                let scanned = u32::from(scanned_height);
+                let end = u32::from(end_height);
+                self.on_wallet_scanned(engine, view, wallet_id, scanned, end)
+                    .await;
+            }
         }
     }
 
-    /// Look up a freshly discovered transaction, push it to the GUI, and notify
-    /// the user the first time it is seen. The persisted seen-set keeps a later
-    /// round or a restart from re-notifying the same txid.
-    async fn on_tx_discovered(&self, w: &LoadedWallet, txid: TxId) {
+    /// A batch was scanned for a Wallet that is behind the others. That scan
+    /// starts when the shared one is at the tip, so its first batch finishes the
+    /// Wallets the shared scan covered. The Wallet itself reports the blocks from
+    /// its Birthday as its progress, and finishes when it reaches `end`.
+    async fn on_wallet_scanned(
+        &self,
+        engine: &Engine,
+        view: &mut RoundView,
+        wallet_id: WalletId,
+        scanned: u32,
+        end: u32,
+    ) {
+        let members = self.open_members(engine).await;
+        if !view.tip_reached {
+            view.tip_reached = true;
+            view.in_flight.clear();
+            let summaries = match engine.client.lock().await.as_ref() {
+                Some(client) => client.wallets().await,
+                None => return,
+            };
+            let behind = |w: &LoadedWallet| {
+                let summary = summaries
+                    .iter()
+                    .find(|s| w.wallet_id() == Some(s.wallet_id));
+                summary.is_some_and(|s| s.scanned_height.is_none_or(|h| u32::from(h) < end))
+            };
+            for w in &members {
+                if behind(w) {
+                    w.behind.store(true, Ordering::SeqCst);
+                } else {
+                    self.finish(w, end).await;
+                }
+            }
+        }
+        let Some(w) = members.iter().find(|w| w.wallet_id() == Some(wallet_id)) else {
+            return;
+        };
+        if scanned >= end {
+            self.finish(w, end).await;
+            return;
+        }
+        w.behind.store(true, Ordering::SeqCst);
+        let birthday = w.meta.read().await.birthday_height;
+        let status = {
+            let mut guard = w.sync.write().await;
+            *guard = SyncStatus {
+                state: SyncState::Syncing {
+                    phase: Some(SyncPhase::Scanning),
+                    eta_seconds: None,
+                },
+                synced_height: scanned,
+                chain_tip: end,
+                percent: span_percent(birthday, scanned, end),
+                scanned_outputs: None,
+                total_outputs: None,
+                scanned_ranges: None,
+                last_synced_at: guard.last_synced_at,
+            };
+            guard.clone()
+        };
+        let _ = self.events.send(SyncEvent::Progress {
+            wallet_id: w.id.clone(),
+            status,
+            batches: Vec::new(),
+        });
+    }
+
+    /// Look up a freshly discovered transaction for each Wallet that has a part in
+    /// it, push it to the GUI, and notify the user the first time it is seen. The
+    /// persisted seen-set keeps a later round or a restart from re-notifying the
+    /// same txid.
+    ///
+    /// A transaction of one Wallet reads the same from the client as from that
+    /// Wallet. One between two Wallets of the client is sent for one and received
+    /// for the other, so each reads its own side.
+    async fn on_tx_discovered(&self, engine: &Engine, txid: TxId) {
+        let members = self.open_members(engine).await;
         // Fetch the summary and refreshed balance under one client lock. Funds
         // changed, so the cached balance is updated alongside.
-        let (summary, bal) = {
-            let guard = w.client.lock().await;
+        let mut found = Vec::new();
+        {
+            let guard = engine.client.lock().await;
             let Some(client) = guard.as_ref() else { return };
-            let summary = client.transaction_summary(txid).await.ok().flatten();
-            let bal = client.account_balance(AccountId::ZERO).await.ok();
-            (summary, bal)
-        };
-        if let Some(bal) = bal {
-            *w.balance.write().await = Some(map_balance(&bal));
+            let owners = client.transaction_wallets(txid).await;
+            for w in members {
+                let Some(wallet_id) = w.wallet_id().filter(|id| owners.contains(id)) else {
+                    continue;
+                };
+                let summary = if owners.len() == 1 {
+                    client.transaction_summary(txid).await.ok().flatten()
+                } else {
+                    let own = client.wallet(wallet_id).transactions(false).await.ok();
+                    own.and_then(|own| own.iter().find(|tx| tx.txid == txid).cloned())
+                };
+                let bal = client.wallet(wallet_id).balance(AccountId::ZERO).await.ok();
+                found.push((w, summary, bal));
+            }
         }
-        // The event is a hint. If the summary hasn't committed yet, a later event
-        // or the GUI's own refetch picks it up.
-        let Some(summary) = summary else { return };
-
-        self.on_tx_summary(w, txid, &summary).await;
+        for (w, summary, bal) in found {
+            if let Some(bal) = bal {
+                *w.balance.write().await = Some(map_balance(&bal));
+            }
+            // The event is a hint. If the summary hasn't committed yet, a later event
+            // or the GUI's own refetch picks it up.
+            if let Some(summary) = summary {
+                self.on_tx_summary(&w, txid, &summary).await;
+            }
+        }
     }
 
     /// Handle an already-fetched summary: kind detection, cache upsert, event
@@ -2656,8 +3260,8 @@ impl WalletService {
 
     /// On a lagged stream, rebuild the scanned count from wallet state and reset
     /// the throughput windows, since the skipped batches left no samples.
-    async fn reconcile(&self, w: &LoadedWallet, view: &mut RoundView) {
-        let guard = w.client.lock().await;
+    async fn reconcile(&self, engine: &Engine, view: &mut RoundView) {
+        let guard = engine.client.lock().await;
         if let Some(client) = guard.as_ref() {
             if let Ok(status) = client.sync_status().await {
                 view.scanned_outputs = u64::from(
@@ -2673,22 +3277,42 @@ impl WalletService {
         }
     }
 
-    /// Write the overall tally into the Wallet's status and push it with the active
-    /// batch list, preserving `last_synced_at` from the previous round.
-    async fn publish_progress(&self, w: &LoadedWallet, view: &RoundView) {
-        let status = {
-            let mut guard = w.sync.write().await;
-            let last_synced_at = guard.last_synced_at;
-            *guard = SyncStatus {
-                last_synced_at,
-                ..view.status()
+    /// Write the overall tally into the status of each Wallet the shared scan
+    /// covers and push it with the active batch list, preserving `last_synced_at`
+    /// from the previous round. Once that scan is at the tip the tally is final,
+    /// so nothing is pushed while a Wallet that is behind catches up.
+    async fn publish_progress(&self, engine: &Engine, view: &RoundView) {
+        if view.tip_reached {
+            return;
+        }
+        let batches = view.batch_snapshot();
+        for w in self.scanning(engine).await {
+            let status = {
+                let mut guard = w.sync.write().await;
+                let last_synced_at = guard.last_synced_at;
+                *guard = SyncStatus {
+                    last_synced_at,
+                    ..view.status()
+                };
+                guard.clone()
             };
-            guard.clone()
-        };
-        let _ = self.events.send(SyncEvent::Progress {
+            let _ = self.events.send(SyncEvent::Progress {
+                wallet_id: w.id.clone(),
+                status,
+                batches: batches.clone(),
+            });
+        }
+    }
+
+    /// A Wallet is at the chain tip: mark it idle, rebuild its caches before the
+    /// GUI reacts to `Finished` and refetches, then push `Finished`.
+    async fn finish(&self, w: &LoadedWallet, synced_height: u32) {
+        w.behind.store(false, Ordering::SeqCst);
+        let status = self.finalize(w, synced_height).await;
+        self.refresh_snapshot(w).await;
+        let _ = self.events.send(SyncEvent::Finished {
             wallet_id: w.id.clone(),
             status,
-            batches: view.batch_snapshot(),
         });
     }
 
@@ -2700,6 +3324,7 @@ impl WalletService {
             guard.synced_height = synced_height;
             guard.chain_tip = guard.chain_tip.max(synced_height);
             guard.percent = 100;
+            guard.scanned_ranges = None;
             guard.last_synced_at = Some(now_secs());
             guard.clone()
         };
@@ -2822,6 +3447,29 @@ fn chain_of(network: Network) -> ChainType {
         Network::Testnet => ChainType::Testnet,
         Network::Regtest => ChainType::Regtest(REGTEST_NETWORK),
     }
+}
+
+/// Sort block ranges by height and join the ones that touch or overlap.
+fn merged(mut ranges: Vec<Range<u32>>) -> Vec<Range<u32>> {
+    ranges.sort_by_key(|r| r.start);
+    let mut out: Vec<Range<u32>> = Vec::with_capacity(ranges.len());
+    for range in ranges {
+        match out.last_mut() {
+            Some(last) if range.start <= last.end => last.end = last.end.max(range.end),
+            _ => out.push(range),
+        }
+    }
+    out
+}
+
+/// How far `at` is from `start` to `end`, as a percent.
+fn span_percent(start: u32, at: u32, end: u32) -> u8 {
+    let span = end.saturating_sub(start);
+    if span == 0 {
+        return 100;
+    }
+    let done = f64::from(at.saturating_sub(start)) / f64::from(span) * 100.0;
+    done.clamp(0.0, 100.0).round() as u8
 }
 
 fn now_secs() -> u64 {
@@ -3181,6 +3829,12 @@ fn map_balance(bal: &AccountBalance) -> Balance {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn merged_joins_touching_and_overlapping_ranges() {
+        let ranges = vec![30..40, 0..10, 10..20, 35..50, 60..70];
+        assert_eq!(merged(ranges), vec![0..20, 30..50, 60..70]);
+    }
     use crate::notify::NullNotifier;
 
     // An isolated data root under the temp dir, wiped first so a rerun starts clean.
@@ -3240,7 +3894,8 @@ mod tests {
         let paths = service.paths.for_wallet(id);
         paths.ensure_dirs().unwrap();
         meta.save(&paths.meta_file).unwrap();
-        let wallet = Arc::new(LoadedWallet::new(id.to_string(), paths, meta));
+        let engine = service.engine(meta.network, &meta.indexer_uri).await;
+        let wallet = Arc::new(LoadedWallet::new(id.to_string(), paths, meta, engine));
         service
             .wallets
             .write()
@@ -3515,15 +4170,17 @@ mod tests {
     async fn a_wrong_chain_round_notifies_once_and_marks_the_status() {
         let spy = Arc::new(SpyNotifier::new());
         let (service, w) = service_with_spy("wrong-chain-notify", spy.clone(), 100).await;
+        w.bind(Some(WalletId::FIRST));
         let failure = || RoundError {
             message: "chain mismatch".to_string(),
             unreachable: false,
             wrong_chain: true,
+            wallet: Some("w1".to_string()),
         };
 
-        service.note_round_failure(&w, failure()).await;
+        service.note_round_failure(&w.engine, failure()).await;
         // The backoff loop re-reports the same episode; the user hears it once.
-        service.note_round_failure(&w, failure()).await;
+        service.note_round_failure(&w.engine, failure()).await;
 
         let calls = spy.calls();
         assert_eq!(calls.len(), 1);
@@ -3544,14 +4201,16 @@ mod tests {
     async fn an_unreachable_round_never_raises_the_wrong_chain_alert() {
         let spy = Arc::new(SpyNotifier::new());
         let (service, w) = service_with_spy("unreachable-not-wrong-chain", spy.clone(), 100).await;
+        w.bind(Some(WalletId::FIRST));
 
         service
             .note_round_failure(
-                &w,
+                &w.engine,
                 RoundError {
                     message: "connection refused".to_string(),
                     unreachable: true,
                     wrong_chain: false,
+                    wallet: None,
                 },
             )
             .await;
@@ -3574,21 +4233,29 @@ mod tests {
         let spy = Arc::new(SpyNotifier::new());
         let (service, w1) = service_with_spy("unreachable-shared", spy.clone(), 100).await;
         let w2 = register(&service, "w2", meta_with_target(100)).await;
-        let mut other = meta_with_target(100);
-        other.indexer_uri = "https://eu.zec.rocks:443".into();
-        let w3 = register(&service, "w3", other).await;
+        let mut testnet = meta_with_target(100);
+        testnet.network = Network::Testnet;
+        let w3 = register(&service, "w3", testnet).await;
+        let mut regtest = meta_with_target(100);
+        regtest.network = Network::Regtest;
+        regtest.indexer_uri = "http://127.0.0.1:9067".into();
+        let w4 = register(&service, "w4", regtest).await;
+        for w in [&w1, &w2, &w3, &w4] {
+            w.bind(Some(WalletId::FIRST));
+        }
         let refused = || RoundError {
             message: "connection refused".to_string(),
             unreachable: true,
             wrong_chain: false,
+            wallet: None,
         };
 
-        service.note_round_failure(&w1, refused()).await;
-        service.note_round_failure(&w2, refused()).await;
-        // The same host down for two Wallets is one outage: one alert.
+        service.note_round_failure(&w1.engine, refused()).await;
+        service.note_round_failure(&w3.engine, refused()).await;
+        // The same host down for two Networks is one outage: one alert.
         assert_eq!(spy.calls().len(), 1);
         // A different Indexer is its own episode.
-        service.note_round_failure(&w3, refused()).await;
+        service.note_round_failure(&w4.engine, refused()).await;
         assert_eq!(spy.calls().len(), 2);
         // Each Wallet's own status still records the failure.
         let unreachable = |s: &SyncStatus| {
@@ -3605,8 +4272,8 @@ mod tests {
 
         // A round getting through on the shared host ends the episode, so the next
         // failure there notifies again.
-        service.clear_unreachable_episode(&w2).await;
-        service.note_round_failure(&w1, refused()).await;
+        service.clear_unreachable_episode(&w3.engine).await;
+        service.note_round_failure(&w1.engine, refused()).await;
         assert_eq!(spy.calls().len(), 3);
     }
 
@@ -3756,13 +4423,59 @@ mod tests {
 
     // A real mainnet UFVK, derived from fixed entropy so the encoding is one
     // ekdromos will load rather than a structurally-valid dummy.
-    fn sample_ufvk() -> String {
+    fn ufvk_of(seed: u8) -> String {
         use zcash_client_backend::keys::UnifiedSpendingKey;
-        let usk = UnifiedSpendingKey::from_seed(&ChainType::Mainnet, &[7u8; 32], AccountId::ZERO)
+        let usk = UnifiedSpendingKey::from_seed(&ChainType::Mainnet, &[seed; 32], AccountId::ZERO)
             .expect("derivable seed");
         usk.to_unified_full_viewing_key()
             .encode(&ChainType::Mainnet)
             .unwrap()
+    }
+
+    fn sample_ufvk() -> String {
+        ufvk_of(7)
+    }
+
+    fn fingerprint_of(ufvk: &str) -> String {
+        parse_ufvk(ufvk).unwrap().fingerprint
+    }
+
+    async fn create_client(file: PathBuf, ufvk: String, encryption: Encryption) -> LightClient {
+        LightClient::create(
+            FileStore::new(file),
+            ChainType::Mainnet,
+            parse_indexer_uri("https://zec.rocks:443"),
+            WalletConfig::Ufvk {
+                ufvk,
+                birthday: Birthday::Height(419_200),
+                wallet_settings: wallet_settings(),
+            },
+            encryption,
+        )
+        .await
+        .unwrap()
+    }
+
+    fn passphrase(passphrase: &str) -> Encryption {
+        Encryption::Passphrase(EncryptionConfig::new(passphrase.to_owned()))
+    }
+
+    // A Wallet as a version before docs/adr/0016 left it on disk: its meta, and
+    // its own wallet file under `wallets/<id>/wallet/`.
+    async fn write_legacy_wallet(paths: &Paths, seed: u8, encryption: Option<&str>) -> String {
+        let ufvk = ufvk_of(seed);
+        let id = fingerprint_of(&ufvk);
+        let scoped = paths.for_wallet(&id);
+        scoped.ensure_dirs().unwrap();
+        let mut meta = meta_with_target(100);
+        meta.indexer_uri = "http://127.0.0.1:1".into();
+        meta.fingerprint = Some(id.clone());
+        meta.encrypted = encryption.is_some();
+        meta.save(&scoped.meta_file).unwrap();
+        let encryption = encryption.map_or(Encryption::None, passphrase);
+        let client = create_client(scoped.legacy_wallet_file(), ufvk, encryption).await;
+        client.close().await.unwrap();
+        id
     }
 
     #[tokio::test]
@@ -3788,23 +4501,8 @@ mod tests {
 
     #[tokio::test]
     async fn export_ufvk_returns_the_key_the_wallet_was_built_from() {
-        let (service, wallet) =
-            service_with_spy("export-roundtrip", Arc::new(SpyNotifier::new()), 100).await;
+        let (service, _) = open_wallet("export-roundtrip").await;
         let ufvk = sample_ufvk();
-        let client = LightClient::create(
-            FileStore::new(wallet.paths.wallet_file()),
-            ChainType::Mainnet,
-            parse_indexer_uri("https://zec.rocks:443"),
-            WalletConfig::Ufvk {
-                ufvk: ufvk.clone(),
-                birthday: Birthday::Height(419_200),
-                wallet_settings: wallet_settings(),
-            },
-            Encryption::None,
-        )
-        .await
-        .unwrap();
-        *wallet.client.lock().await = Some(client);
         *service.session_passphrase.lock().await = Some(Zeroizing::new("correct horse".into()));
 
         assert_eq!(
@@ -3816,18 +4514,23 @@ mod tests {
 
     // The fixtures were written by v0.0.4 (zingolib 35c73c28) for `sample_ufvk`,
     // the encrypted one with the passphrase "correct horse".
-    async fn wallet_from_v004(name: &str, fixture: &[u8], encrypted: bool) -> Arc<LoadedWallet> {
-        let (_, wallet) = service_with_spy(name, Arc::new(SpyNotifier::new()), 100).await;
+    async fn wallet_from_v004(
+        name: &str,
+        fixture: &[u8],
+        encrypted: bool,
+    ) -> (Arc<WalletService>, Arc<LoadedWallet>) {
+        let (service, wallet) = service_with_spy(name, Arc::new(SpyNotifier::new()), 100).await;
         wallet.meta.write().await.encrypted = encrypted;
+        std::fs::create_dir_all(&wallet.paths.wallet_dir).unwrap();
         std::fs::write(wallet.paths.wallet_dir.join("zingo-wallet.dat"), fixture).unwrap();
-        wallet
+        (service, wallet)
     }
 
     async fn opened_ufvk(wallet: &LoadedWallet) -> String {
-        let guard = wallet.client.lock().await;
+        let guard = wallet.engine.client.lock().await;
         let client = guard.as_ref().unwrap();
         client
-            .wallet(WalletId::FIRST)
+            .wallet(wallet.wallet_id().unwrap())
             .viewing_key(AccountId::ZERO)
             .await
             .unwrap()
@@ -3836,38 +4539,37 @@ mod tests {
     #[tokio::test]
     async fn an_encrypted_wallet_file_from_v004_still_opens() {
         let fixture = include_bytes!("../tests/fixtures/v0.0.4-encrypted.dat");
-        let wallet = wallet_from_v004("v004-encrypted", fixture, true).await;
+        let (service, wallet) = wallet_from_v004("v004-encrypted", fixture, true).await;
+        let engine = &wallet.engine;
 
-        assert!(wallet
-            .open(Unlock::Passphrase("wrong".into()))
+        assert_eq!(service.open_engine(engine, Some("wrong")).await.len(), 1);
+        assert_eq!(service.open_engine(engine, None).await.len(), 1);
+        assert!(!wallet.is_open());
+        assert!(service
+            .open_engine(engine, Some("correct horse"))
             .await
-            .is_err());
-        assert!(wallet.open(Unlock::Plaintext).await.is_err());
-        wallet
-            .open(Unlock::Passphrase("correct horse".into()))
-            .await
-            .unwrap();
-        assert!(wallet.paths.wallet_file().ends_with("wallet/wallet.dat"));
-        assert!(!wallet.paths.wallet_dir.join("zingo-wallet.dat").exists());
+            .is_empty());
+        assert!(engine.file.ends_with("wallets/mainnet.dat"));
+        assert!(!wallet.paths.wallet_dir.exists());
         assert_eq!(opened_ufvk(&wallet).await, sample_ufvk());
+        let fingerprint = wallet.meta.read().await.fingerprint.clone();
+        assert_eq!(fingerprint, Some(fingerprint_of(&sample_ufvk())));
     }
 
     #[tokio::test]
     async fn a_plaintext_wallet_file_from_v004_still_opens() {
         let fixture = include_bytes!("../tests/fixtures/v0.0.4-plaintext.dat");
-        let wallet = wallet_from_v004("v004-plaintext", fixture, false).await;
+        let (service, wallet) = wallet_from_v004("v004-plaintext", fixture, false).await;
 
-        wallet.open(Unlock::Plaintext).await.unwrap();
+        assert!(service.open_engine(&wallet.engine, None).await.is_empty());
         assert_eq!(opened_ufvk(&wallet).await, sample_ufvk());
     }
 
     #[tokio::test]
     async fn addresses_from_before_revision_2_keep_their_form() {
         let fixture = include_bytes!("../tests/fixtures/v0.0.4-plaintext.dat");
-        let (service, wallet) =
-            service_with_spy("v004-revision", Arc::new(SpyNotifier::new()), 100).await;
-        std::fs::write(wallet.paths.wallet_dir.join("zingo-wallet.dat"), fixture).unwrap();
-        wallet.open(Unlock::Plaintext).await.unwrap();
+        let (service, wallet) = wallet_from_v004("v004-revision", fixture, false).await;
+        assert!(service.open_engine(&wallet.engine, None).await.is_empty());
         service.refresh_snapshot(&wallet).await;
         let shielded = |rows: &[WalletAddress]| {
             rows.iter()
@@ -3884,10 +4586,9 @@ mod tests {
         let after = shielded(&wallet.addresses.read().await);
         assert_eq!(after[..before.len()], before);
 
-        let client = wallet.client.lock().await.take().unwrap();
-        client.flush().await.unwrap();
-        drop(client);
-        wallet.open(Unlock::Plaintext).await.unwrap();
+        let client = wallet.engine.client.lock().await.take().unwrap();
+        client.close().await.unwrap();
+        assert!(service.open_engine(&wallet.engine, None).await.is_empty());
         service.refresh_snapshot(&wallet).await;
         assert_eq!(shielded(&wallet.addresses.read().await), after);
     }
@@ -3898,23 +4599,13 @@ mod tests {
         let service = WalletService::load(paths.clone(), Arc::new(NullNotifier))
             .await
             .unwrap();
+        let id = fingerprint_of(&sample_ufvk());
         let mut meta = meta_with_target(100);
         meta.indexer_uri = "http://127.0.0.1:1".into();
-        let wallet = register(&service, "w1", meta).await;
-        let file = wallet.paths.wallet_file();
-        let client = LightClient::create(
-            FileStore::new(wallet.paths.wallet_file()),
-            ChainType::Mainnet,
-            parse_indexer_uri("https://zec.rocks:443"),
-            WalletConfig::Ufvk {
-                ufvk: sample_ufvk(),
-                birthday: Birthday::Height(419_200),
-                wallet_settings: wallet_settings(),
-            },
-            Encryption::None,
-        )
-        .await
-        .unwrap();
+        meta.fingerprint = Some(id.clone());
+        let wallet = register(&service, &id, meta).await;
+        let file = wallet.engine.file.clone();
+        let client = create_client(file.clone(), sample_ufvk(), Encryption::None).await;
         assert!(file.exists());
         drop(client);
         drop(service);
@@ -3922,30 +4613,220 @@ mod tests {
         let service = WalletService::load(paths, Arc::new(NullNotifier))
             .await
             .unwrap();
-        let wallet = service.wallet("w1").await.unwrap();
-        assert!(wallet.is_open().await);
+        let wallet = service.wallet(&id).await.unwrap();
+        assert!(wallet.is_open());
         assert_eq!(opened_ufvk(&wallet).await, sample_ufvk());
 
-        service.remove("w1", None).await.unwrap();
+        service.remove(&id, None).await.unwrap();
         assert!(!file.exists());
+    }
+
+    #[tokio::test]
+    async fn the_wallet_files_of_one_network_are_merged_into_one() {
+        let paths = test_paths("merge-plaintext");
+        paths.ensure_dirs().unwrap();
+        let first = write_legacy_wallet(&paths, 7, None).await;
+        let second = write_legacy_wallet(&paths, 8, None).await;
+
+        let service = WalletService::load(paths.clone(), Arc::new(NullNotifier))
+            .await
+            .unwrap();
+
+        assert!(paths.engine_file(Network::Mainnet).exists());
+        for (id, seed) in [(&first, 7), (&second, 8)] {
+            let wallet = service.wallet(id).await.unwrap();
+            assert!(wallet.is_open());
+            assert!(wallet.unavailable.read().await.is_none());
+            assert!(!wallet.paths.wallet_dir.exists());
+            assert_eq!(opened_ufvk(&wallet).await, ufvk_of(seed));
+        }
+        let one = service.wallet(&first).await.unwrap();
+        let other = service.wallet(&second).await.unwrap();
+        assert!(Arc::ptr_eq(&one.engine, &other.engine));
+        assert_ne!(one.wallet_id(), other.wallet_id());
+        let mine = one.addresses.read().await.clone();
+        let theirs = other.addresses.read().await.clone();
+        assert!(!mine.is_empty());
+        assert!(mine
+            .iter()
+            .all(|a| theirs.iter().all(|b| a.address != b.address)));
+    }
+
+    #[tokio::test]
+    async fn encrypted_wallet_files_are_merged_at_unlock() {
+        let paths = test_paths("merge-encrypted");
+        paths.ensure_dirs().unwrap();
+        let first = write_legacy_wallet(&paths, 7, Some("correct horse")).await;
+        let second = write_legacy_wallet(&paths, 8, Some("correct horse")).await;
+        let service = WalletService::load(paths.clone(), Arc::new(NullNotifier))
+            .await
+            .unwrap();
+        let file = paths.engine_file(Network::Mainnet);
+        assert!(service.session_locked());
+        assert!(!file.exists());
+
+        let err = service.unlock(Zeroizing::new("wrong".into())).await;
+        assert!(err
+            .unwrap_err()
+            .to_string()
+            .contains("incorrect passphrase"));
+        assert!(!file.exists());
+        let wallet = service.wallet(&first).await.unwrap();
+        assert!(wallet.paths.legacy_wallet_file().exists());
+        assert!(wallet.unavailable.read().await.is_none());
+
+        service
+            .unlock(Zeroizing::new("correct horse".into()))
+            .await
+            .unwrap();
+        assert!(file_is_encrypted(&file));
+        for (id, seed) in [(&first, 7), (&second, 8)] {
+            let wallet = service.wallet(id).await.unwrap();
+            assert!(!wallet.paths.wallet_dir.exists());
+            assert_eq!(opened_ufvk(&wallet).await, ufvk_of(seed));
+        }
+    }
+
+    #[tokio::test]
+    async fn a_passphrase_that_opens_no_encrypted_file_merges_nothing() {
+        let paths = test_paths("merge-mixed");
+        paths.ensure_dirs().unwrap();
+        write_legacy_wallet(&paths, 7, None).await;
+        let locked = write_legacy_wallet(&paths, 8, Some("correct horse")).await;
+        let service = WalletService::load(paths.clone(), Arc::new(NullNotifier))
+            .await
+            .unwrap();
+
+        let err = service.unlock(Zeroizing::new("wrong".into())).await;
+        assert!(err
+            .unwrap_err()
+            .to_string()
+            .contains("incorrect passphrase"));
+        assert!(!paths.engine_file(Network::Mainnet).exists());
+        assert!(service.session_passphrase.lock().await.is_none());
+
+        service
+            .unlock(Zeroizing::new("correct horse".into()))
+            .await
+            .unwrap();
+        assert!(file_is_encrypted(&paths.engine_file(Network::Mainnet)));
+        assert!(service.wallet(&locked).await.unwrap().is_open());
+        for wallet in service.all_wallets().await {
+            assert!(wallet.is_open());
+            assert!(wallet.meta.read().await.encrypted);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_wallet_file_that_does_not_merge_leaves_its_wallet_unavailable() {
+        let paths = test_paths("merge-mismatch");
+        paths.ensure_dirs().unwrap();
+        let good = write_legacy_wallet(&paths, 7, Some("correct horse")).await;
+        let other = write_legacy_wallet(&paths, 8, Some("another one")).await;
+        let service = WalletService::load(paths.clone(), Arc::new(NullNotifier))
+            .await
+            .unwrap();
+
+        service
+            .unlock(Zeroizing::new("correct horse".into()))
+            .await
+            .unwrap();
+        assert!(service.wallet(&good).await.unwrap().is_open());
+        let other = service.wallet(&other).await.unwrap();
+        assert!(!other.is_open());
+        assert!(other.unavailable.read().await.is_some());
+        assert!(other.paths.legacy_wallet_file().exists());
+    }
+
+    #[tokio::test]
+    async fn a_merge_that_stopped_before_the_cleanup_is_finished_at_the_next_open() {
+        let paths = test_paths("merge-interrupted");
+        paths.ensure_dirs().unwrap();
+        let first = write_legacy_wallet(&paths, 7, None).await;
+        let second = write_legacy_wallet(&paths, 8, None).await;
+        let stale = paths.for_wallet(&first).legacy_wallet_file();
+        let copy = paths.root.join("stale.dat");
+        std::fs::copy(&stale, &copy).unwrap();
+        let service = WalletService::load(paths.clone(), Arc::new(NullNotifier))
+            .await
+            .unwrap();
+        let engines = service.engines.read().await.clone();
+        for engine in engines {
+            engine.retire().await;
+        }
+
+        std::fs::create_dir_all(stale.parent().unwrap()).unwrap();
+        std::fs::rename(&copy, &stale).unwrap();
+        let service = WalletService::load(paths, Arc::new(NullNotifier))
+            .await
+            .unwrap();
+        assert!(!stale.exists());
+        for (id, seed) in [(&first, 7), (&second, 8)] {
+            let wallet = service.wallet(id).await.unwrap();
+            assert!(wallet.unavailable.read().await.is_none());
+            assert_eq!(opened_ufvk(&wallet).await, ufvk_of(seed));
+        }
+    }
+
+    // Two Wallets open in the one wallet file of mainnet.
+    async fn two_wallets(name: &str) -> (Arc<WalletService>, String, String) {
+        let paths = test_paths(name);
+        paths.ensure_dirs().unwrap();
+        let first = write_legacy_wallet(&paths, 7, None).await;
+        let second = write_legacy_wallet(&paths, 8, None).await;
+        let service = WalletService::load(paths, Arc::new(NullNotifier))
+            .await
+            .unwrap();
+        (service, first, second)
+    }
+
+    #[tokio::test]
+    async fn remove_takes_one_wallet_out_of_the_shared_file() {
+        let (service, first, second) = two_wallets("remove-shared").await;
+        let file = service.paths.engine_file(Network::Mainnet);
+
+        service.remove(&first, None).await.unwrap();
+        assert!(file.exists());
+        let kept = service.wallet(&second).await.unwrap();
+        assert_eq!(opened_ufvk(&kept).await, ufvk_of(8));
+        let guard = kept.engine.client.lock().await;
+        assert_eq!(guard.as_ref().unwrap().wallets().await.len(), 1);
+        drop(guard);
+
+        service.remove(&second, None).await.unwrap();
+        assert!(!file.exists());
+        assert!(kept.engine.client.lock().await.is_none());
+    }
+
+    #[tokio::test]
+    async fn rescan_of_one_wallet_leaves_the_others_in_place() {
+        let (service, first, second) = two_wallets("rescan-shared").await;
+        let rescanned = service.wallet(&first).await.unwrap();
+        let other = service.wallet(&second).await.unwrap();
+        service.select_wallet(&first).await.unwrap();
+        let made = service.new_address(unified("Rent")).await.unwrap();
+        let before = other.wallet_id();
+
+        service.rescan(&first).await.unwrap();
+
+        assert!(rescanned.is_open());
+        assert_ne!(rescanned.wallet_id(), before);
+        assert_eq!(other.wallet_id(), before);
+        assert!(rescanned.behind.load(Ordering::SeqCst));
+        assert!(!other.behind.load(Ordering::SeqCst));
+        assert_eq!(opened_ufvk(&rescanned).await, ufvk_of(7));
+        let addresses = rescanned.addresses.read().await;
+        let kept = addresses.iter().find(|a| a.id == made.id).unwrap();
+        assert_eq!(kept.address, made.address);
+        assert_eq!(kept.label.as_deref(), Some("Rent"));
     }
 
     async fn open_wallet(name: &str) -> (Arc<WalletService>, Arc<LoadedWallet>) {
         let (service, wallet) = service_with_spy(name, Arc::new(SpyNotifier::new()), 100).await;
-        let client = LightClient::create(
-            FileStore::new(wallet.paths.wallet_file()),
-            ChainType::Mainnet,
-            parse_indexer_uri("https://zec.rocks:443"),
-            WalletConfig::Ufvk {
-                ufvk: sample_ufvk(),
-                birthday: Birthday::Height(419_200),
-                wallet_settings: wallet_settings(),
-            },
-            Encryption::None,
-        )
-        .await
-        .unwrap();
-        *wallet.client.lock().await = Some(client);
+        let file = wallet.engine.file.clone();
+        let client = create_client(file, sample_ufvk(), Encryption::None).await;
+        *wallet.engine.client.lock().await = Some(client);
+        wallet.bind(Some(WalletId::FIRST));
         service.refresh_snapshot(&wallet).await;
         (service, wallet)
     }
@@ -4163,10 +5044,12 @@ mod tests {
     #[tokio::test]
     async fn select_wallet_moves_the_pointer_and_nothing_else() {
         let (service, w1) = service_with_spy("select", Arc::new(SpyNotifier::new()), 100).await;
-        let w2 = register(&service, "w2", meta_with_target(100)).await;
+        let mut testnet = meta_with_target(100);
+        testnet.network = Network::Testnet;
+        let w2 = register(&service, "w2", testnet).await;
         let before = (
-            w1.generation.load(Ordering::SeqCst),
-            w2.generation.load(Ordering::SeqCst),
+            w1.engine.generation.load(Ordering::SeqCst),
+            w2.engine.generation.load(Ordering::SeqCst),
         );
 
         let state = service.select_wallet("w2").await.unwrap();
@@ -4175,8 +5058,8 @@ mod tests {
         assert_eq!(
             before,
             (
-                w1.generation.load(Ordering::SeqCst),
-                w2.generation.load(Ordering::SeqCst)
+                w1.engine.generation.load(Ordering::SeqCst),
+                w2.engine.generation.load(Ordering::SeqCst)
             )
         );
         assert!(service.select_wallet("nope").await.is_err());
@@ -4221,6 +5104,7 @@ mod tests {
     async fn list_wallets_carries_each_wallets_own_settings() {
         let (service, _) = service_with_spy("notif-list", Arc::new(SpyNotifier::new()), 100).await;
         let mut other = meta_with_target(100);
+        other.network = Network::Testnet;
         other.indexer_uri = "https://eu.zec.rocks:443".into();
         other.notifications_enabled = false;
         register(&service, "w2", other).await;
@@ -4247,7 +5131,7 @@ mod tests {
             .unwrap();
         let w = service.wallet("broken").await.unwrap();
         assert!(w.unavailable.read().await.is_some());
-        assert!(!w.is_open().await);
+        assert!(!w.is_open());
         let state = service.wallet_state().await;
         assert!(state.exists);
         assert!(state.unavailable.is_some());

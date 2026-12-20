@@ -704,7 +704,7 @@ dependencies = [
 [[package]]
 name = "chain-router"
 version = "0.1.0"
-source = "git+https://github.com/auzum197/ekdromos?rev=7e92cf80ba32a3d17ef96ed39ff06bc471137cc6#7e92cf80ba32a3d17ef96ed39ff06bc471137cc6"
+source = "git+https://github.com/auzum197/ekdromos?rev=4247cc73c412d9c66746c58592c7f9858a9971df#4247cc73c412d9c66746c58592c7f9858a9971df"
 dependencies = [
  "futures",
  "incrementalmerkletree",
@@ -1118,7 +1118,7 @@ checksum = "91622ff5e7162018101f2fea40d6ebf4a78bbe5a49736a2020649edf9693679e"
 [[package]]
 name = "ekdromos"
 version = "5.0.0"
-source = "git+https://github.com/auzum197/ekdromos?rev=7e92cf80ba32a3d17ef96ed39ff06bc471137cc6#7e92cf80ba32a3d17ef96ed39ff06bc471137cc6"
+source = "git+https://github.com/auzum197/ekdromos?rev=4247cc73c412d9c66746c58592c7f9858a9971df#4247cc73c412d9c66746c58592c7f9858a9971df"
 dependencies = [
  "bech32",
  "bip0039",
@@ -1165,7 +1165,7 @@ dependencies = [
 [[package]]
 name = "ekdromos-common"
 version = "0.1.0"
-source = "git+https://github.com/auzum197/ekdromos?rev=7e92cf80ba32a3d17ef96ed39ff06bc471137cc6#7e92cf80ba32a3d17ef96ed39ff06bc471137cc6"
+source = "git+https://github.com/auzum197/ekdromos?rev=4247cc73c412d9c66746c58592c7f9858a9971df#4247cc73c412d9c66746c58592c7f9858a9971df"
 dependencies = [
  "bip0039",
  "bip32",
@@ -1194,7 +1194,7 @@ dependencies = [
 [[package]]
 name = "ekdromos-persistence"
 version = "0.1.0"
-source = "git+https://github.com/auzum197/ekdromos?rev=7e92cf80ba32a3d17ef96ed39ff06bc471137cc6#7e92cf80ba32a3d17ef96ed39ff06bc471137cc6"
+source = "git+https://github.com/auzum197/ekdromos?rev=4247cc73c412d9c66746c58592c7f9858a9971df#4247cc73c412d9c66746c58592c7f9858a9971df"
 dependencies = [
  "argon2",
  "bip0039",
@@ -2142,7 +2142,7 @@ dependencies = [
 [[package]]
 name = "lightwallet-grpc-client"
 version = "5.0.1"
-source = "git+https://github.com/auzum197/ekdromos?rev=7e92cf80ba32a3d17ef96ed39ff06bc471137cc6#7e92cf80ba32a3d17ef96ed39ff06bc471137cc6"
+source = "git+https://github.com/auzum197/ekdromos?rev=4247cc73c412d9c66746c58592c7f9858a9971df#4247cc73c412d9c66746c58592c7f9858a9971df"
 dependencies = [
  "chain-router",
  "futures",
@@ -2592,7 +2592,7 @@ dependencies = [
 [[package]]
 name = "pepper-sync"
 version = "0.6.0"
-source = "git+https://github.com/auzum197/ekdromos?rev=7e92cf80ba32a3d17ef96ed39ff06bc471137cc6#7e92cf80ba32a3d17ef96ed39ff06bc471137cc6"
+source = "git+https://github.com/auzum197/ekdromos?rev=4247cc73c412d9c66746c58592c7f9858a9971df#4247cc73c412d9c66746c58592c7f9858a9971df"
 dependencies = [
  "bip32",
  "chain-router",
@@ -4548,7 +4548,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.48.0",
 ]
 
 [[package]]
