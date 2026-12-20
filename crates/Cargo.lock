@@ -2524,7 +2524,7 @@ dependencies = [
 
 [[package]]
 name = "pendrake-core"
-version = "0.0.6-alpha"
+version = "0.0.6-alpha.2"
 dependencies = [
  "anyhow",
  "dirs 5.0.1",
@@ -2557,7 +2557,7 @@ dependencies = [
 
 [[package]]
 name = "pendrake-daemon"
-version = "0.0.6-alpha"
+version = "0.0.6-alpha.2"
 dependencies = [
  "anyhow",
  "notify-rust",
@@ -2573,7 +2573,7 @@ dependencies = [
 
 [[package]]
 name = "pendrake-ffi"
-version = "0.0.6-alpha"
+version = "0.0.6-alpha.2"
 dependencies = [
  "anyhow",
  "pendrake-core",
@@ -2583,7 +2583,7 @@ dependencies = [
 
 [[package]]
 name = "pendrake-ipc"
-version = "0.0.6-alpha"
+version = "0.0.6-alpha.2"
 dependencies = [
  "serde",
  "serde_json",
