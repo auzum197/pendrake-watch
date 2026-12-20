@@ -3,6 +3,7 @@ import type {
   SyncEvent,
   AddressPreview,
   Tx,
+  SignedMessage,
   WalletAddress,
   WalletState,
   WalletSummary,
@@ -236,6 +237,65 @@ describe("FakeDaemon addresses", () => {
     expect(list(daemon)[0].label).toBe("Till");
     daemon.call("set_address_label", { id: first.id, label: " " });
     expect(list(daemon)[0].label).toBeNull();
+  });
+});
+
+describe("FakeDaemon signatures", () => {
+  const list = (daemon: FakeDaemon) =>
+    daemon.call("get_addresses", {}) as WalletAddress[];
+  const signedBy = (daemon: FakeDaemon) =>
+    daemon.call("get_signatures", {}) as SignedMessage[];
+
+  it("signs a message, keeps it first and verifies it as receive authority", () => {
+    const { daemon } = boot();
+    const [from] = list(daemon);
+    const before = signedBy(daemon).length;
+    const made = daemon.call("sign_message", {
+      addressId: from.id,
+      message: "hello",
+    }) as SignedMessage;
+    expect(signedBy(daemon)).toHaveLength(before + 1);
+    expect(signedBy(daemon)[0]).toEqual(made);
+    const check = {
+      claim: "receive",
+      address: from.address,
+      message: "hello",
+      signature: made.signature,
+    };
+    expect(daemon.call("verify_signature", check)).toBe("valid");
+    expect(
+      daemon.call("verify_signature", { ...check, message: "other" }),
+    ).toBe("invalid");
+    expect(daemon.call("verify_signature", { ...check, claim: "spend" })).toBe(
+      "invalid",
+    );
+  });
+
+  it("verifies the signatures a Wallet starts with", () => {
+    const { daemon } = boot();
+    const addresses = list(daemon);
+    for (const s of signedBy(daemon)) {
+      const from = addresses.find((a) => a.id === s.addressId);
+      expect(
+        daemon.call("verify_signature", {
+          claim: "receive",
+          address: from?.address ?? "",
+          message: s.message,
+          signature: s.signature,
+        }),
+      ).toBe("valid");
+    }
+  });
+
+  it("names an address that cannot carry a signature", () => {
+    const { daemon } = boot();
+    const check = { claim: "receive", message: "m", signature: "s" };
+    expect(
+      daemon.call("verify_signature", { ...check, address: "t1abc" }),
+    ).toBe("noOrchardReceiver");
+    expect(
+      daemon.call("verify_signature", { ...check, address: "hello" }),
+    ).toBe("notAnAddress");
   });
 });
 

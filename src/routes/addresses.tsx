@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { getRouteApi } from "@tanstack/react-router";
+import { getRouteApi, Link } from "@tanstack/react-router";
+import { IconSignature } from "@tabler/icons-react";
 import { Tooltip } from "radix-ui";
 import { AddressList } from "@/components/addresses/address-list";
 import { AddressPanel } from "@/components/addresses/address-panel";
@@ -9,6 +10,7 @@ import {
   NewAddressDialog,
 } from "@/components/addresses/new-address-dialog";
 import { appToast } from "@/components/app/app-toast/app-toast";
+import { Button } from "@/components/ui/button/button";
 import { reloadWalletData, useWalletData } from "@/hooks/use-wallet-data";
 import {
   newAddress,
@@ -92,7 +94,15 @@ export function AddressesPage() {
         <div className="flex flex-col gap-4">
           <div className="relative">
             <AddressTabs kind={kind} onChange={(next) => show(next)} />
-            <NewAddressButton onClick={() => void startCreating()} />
+            <div className="absolute -top-1.5 right-0 flex gap-1">
+              <Button variant="ghost" size="sm" asChild>
+                <Link to="/addresses/signatures">
+                  <IconSignature />
+                  Signatures
+                </Link>
+              </Button>
+              <NewAddressButton onClick={() => void startCreating()} />
+            </div>
           </div>
           <AddressList
             kind={kind}
@@ -117,6 +127,13 @@ export function AddressesPage() {
             void navigate({
               to: "/addresses/$addressId/payments",
               params: { addressId: selected.id },
+            });
+        }}
+        onSign={() => {
+          if (selected)
+            void navigate({
+              to: "/addresses/signatures",
+              search: { sign: selected.id },
             });
         }}
         onClose={() => show(kind)}

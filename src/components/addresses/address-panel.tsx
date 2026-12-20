@@ -115,10 +115,12 @@ function AddressFacts({
   address,
   chainTip,
   onPayments,
+  onSign,
 }: {
   address: WalletAddress;
   chainTip: number;
   onPayments: () => void;
+  onSign: () => void;
 }) {
   return (
     <div className="-mb-2.5 flex flex-col">
@@ -164,6 +166,16 @@ function AddressFacts({
         Received payments
         <IconChevronRight aria-hidden className="size-4" />
       </button>
+      {address.receivers.some((r) => r.pool === "orchard") && (
+        <button
+          type="button"
+          onClick={onSign}
+          className="address-groove address-payments flex items-center justify-between py-2.5 enabled:cursor-pointer"
+        >
+          Sign message
+          <IconChevronRight aria-hidden className="size-4" />
+        </button>
+      )}
       {address.firstReceived !== null && (
         <div className="address-groove flex justify-between gap-4 py-2.5">
           <span className="opacity-60">First received</span>
@@ -180,6 +192,7 @@ export function AddressPanel({
   anchor,
   onLabel,
   onPayments,
+  onSign,
   onClose,
 }: {
   address: WalletAddress | null;
@@ -187,6 +200,7 @@ export function AddressPanel({
   anchor: HTMLElement | null;
   onLabel?: (label: string) => void;
   onPayments: () => void;
+  onSign: () => void;
   onClose: () => void;
 }) {
   const [shown, setShown] = useState(address);
@@ -258,6 +272,7 @@ export function AddressPanel({
             address={shown}
             chainTip={chainTip}
             onPayments={onPayments}
+            onSign={onSign}
           />
         </div>
       )}

@@ -7,6 +7,7 @@ import type {
   Pool,
   PricePoint,
   PriceSpot,
+  SignedMessage,
   SyncEvent,
   SyncPhase,
   SyncStatus,
@@ -16,6 +17,7 @@ import type {
 } from "../ipc";
 import { priceHistory, spotFrom } from "./prices";
 import { hashSeed, rng, type Rng } from "./prng";
+import { canSign, fakeSignature, fakeVerdict, seedSigned } from "./signatures";
 import {
   DEFAULT_INDEXER,
   DEFAULT_SCENARIO,
@@ -57,6 +59,7 @@ type FakeWallet = {
   events: TxEvent[];
   ledger: Ledger;
   made: WalletAddress[];
+  signed: SignedMessage[];
   named: Record<string, { label?: string; tex?: boolean; revision0?: boolean }>;
   sync: SyncStatus;
   scan: Scan | null;
@@ -520,6 +523,38 @@ export class FakeDaemon {
         };
         return this.addresses(w);
       }
+      case "get_signatures":
+        return this.open().signed;
+      case "sign_message": {
+        const w = this.open();
+        const addressId = str(args, "addressId");
+        const message = str(args, "message");
+        const from = this.addresses(w).find((a) => a.id === addressId);
+        if (!from) throw "the address is not in the Wallet";
+        if (!canSign(from)) throw "the address has no Orchard receiver";
+        if (message === "") throw "the message is empty";
+        const time = this.clock();
+        const made: SignedMessage = {
+          id: `made-${w.signed.length}`,
+          addressId,
+          message,
+          signature: fakeSignature(
+            from.address,
+            message,
+            hashSeed(`${w.id}${w.signed.length}${time}`),
+          ),
+          time,
+        };
+        w.signed = [made, ...w.signed];
+        return made;
+      }
+      case "verify_signature":
+        return fakeVerdict(
+          str(args, "claim") === "spend" ? "spend" : "receive",
+          str(args, "address"),
+          str(args, "message"),
+          str(args, "signature"),
+        );
       case "get_sync_status":
         return this.open().sync;
       case "get_balance": {
@@ -623,11 +658,13 @@ export class FakeDaemon {
       events: spec.events ?? generateEvents(spec.persona, now),
       ledger: { txs: [], notes: [], addresses: [] },
       made: [],
+      signed: [],
       named: {},
       sync: idle(tip, now),
       scan: null,
     };
     this.rebuild(w, now, true);
+    w.signed = seedSigned(w.ledger.addresses, hashSeed(w.id), now);
     return w;
   }
 

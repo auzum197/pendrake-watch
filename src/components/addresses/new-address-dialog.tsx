@@ -40,12 +40,7 @@ import { KIND_LABEL } from "./address-text";
 
 export function NewAddressButton({ onClick }: { onClick: () => void }) {
   return (
-    <Button
-      variant="ghost"
-      size="sm"
-      onClick={onClick}
-      className="absolute -top-1.5 right-0"
-    >
+    <Button variant="ghost" size="sm" onClick={onClick}>
       <IconPlus />
       New
     </Button>
