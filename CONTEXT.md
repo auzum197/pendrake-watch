@@ -71,6 +71,14 @@ _Avoid_: transparent note, coin, output
 The optional text carried by a shielded Note. UTXOs carry none, and one transaction can hold several memos, one per note. The transaction list shows an indicator when any note in a transaction carries a memo, and the transaction detail shows the full text grouped by Received and Sent note.
 _Avoid_: message, comment
 
+**Address signature**:
+A signature made off chain that ties a message to the Orchard receiver of an address. A Wallet signs text messages for its own unified addresses, and Pendrake verifies a signature against any address of the Selected Wallet's Network. The messages a Wallet signed are its Signatures list, sealed with the Passphrase and deleted with the Wallet on Remove (docs/adr/0017).
+_Avoid_: message signature, proof, attestation
+
+**Claim**:
+What an Address signature proves about its signer. Spend authority is control of the address. Receive authority is knowledge of its incoming viewing key, which each holder of the viewing key has, so it proves no control of funds. The person who verifies picks the Claim before the check, and a signature of one Claim never passes as the other. A Wallet has no spending key, so it signs with receive authority only.
+_Avoid_: signature type, kind, mode
+
 **Indexer**:
 The lightwalletd or zebra instance a Wallet connects to for chain data. Each Network has one, shared by its Wallets (docs/adr/0016). It is chosen during onboarding and changeable later from Settings, and a change applies to every Wallet of that Network. Mainnet offers a curated region list and testnet a single public default, both opening there with a custom URL alongside; regtest has no public default, so the user must supply one. An unreachable Indexer is reported once per outage, however many Wallets use it.
 _Avoid_: server, endpoint, node
@@ -128,9 +136,9 @@ How much a Fiat value can be trusted. High when several Price sources agreed on 
 _Avoid_: accuracy, quality, trust score
 
 **Discreet mode**:
-The toggle that obscures sensitive data from onlookers: amounts (ZEC and Fiat value), transaction dates, transaction block heights, txids and explorer links (a txid resolves to everything else on a block explorer), the Pools a transaction touches (each name collapses to a grey disc, so only the count stays legible), Memo text, and addresses. Direction, status, sync progress, the ATH standing, and the balance chart's curve remain visible. It applies everywhere the data appears, including desktop notifications, which drop amount and direction while it is on. It is app-wide, not per-wallet: the choice belongs to whoever is at the screen, so it holds across wallet switches and persists across restarts. A shield against shoulder surfing and screen shares rather than a cryptographic protection, and unrelated to the Session lock.
+The toggle that obscures sensitive data from onlookers: amounts (ZEC and Fiat value), transaction dates, transaction block heights, txids and explorer links (a txid resolves to everything else on a block explorer), the Pools a transaction touches (each name collapses to a grey disc, so only the count stays legible), Memo text, addresses, and the messages and signatures of the Signatures list. Direction, status, sync progress, the ATH standing, and the balance chart's curve remain visible. It applies everywhere the data appears, including desktop notifications, which drop amount and direction while it is on. It is app-wide, not per-wallet: the choice belongs to whoever is at the screen, so it holds across wallet switches and persists across restarts. A shield against shoulder surfing and screen shares rather than a cryptographic protection, and unrelated to the Session lock.
 _Avoid_: privacy mode, hidden balances, incognito
 
 **Peek**:
-A per-value feature while Discreet mode is on: holding a hidden value reveals just that value for as long as it is held, then it hides again on release. Discreet mode itself stays on. Every hidden value supports it except those in the wallet switcher. While a value is hidden, copying that value is disabled. The two exceptions are the bulk CSV export and the Copy address button in the address panel, both explicit actions that show nothing on screen. Peek is a pointer gesture, with no keyboard path and no setting.
+A per-value feature while Discreet mode is on: holding a hidden value reveals just that value for as long as it is held, then it hides again on release. Discreet mode itself stays on. Every hidden value supports it except those in the wallet switcher. While a value is hidden, copying that value is disabled. The exceptions are the bulk CSV export, the Copy address button in the address panel and the Copy signature button, all explicit actions that show nothing on screen. Peek is a pointer gesture, with no keyboard path and no setting.
 _Avoid_: reveal mode, unhide, show temporarily, global peek
