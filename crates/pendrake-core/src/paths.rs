@@ -56,7 +56,7 @@ pub struct Paths {
     pub meta_file: PathBuf,
     /// Txids already notified for this wallet.
     pub notified_file: PathBuf,
-    /// The messages this wallet signed (docs/adr/0017).
+    /// The messages this wallet signed.
     pub signatures_file: PathBuf,
 }
 

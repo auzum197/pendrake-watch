@@ -1,4 +1,4 @@
-//! Address signatures (docs/adr/0017): the check of a signature against an
+//! Address signatures: the check of a signature against an
 //! address, and the history of the messages a Wallet signed.
 //!
 //! The history is one file per Wallet. It is sealed with the Passphrase in the

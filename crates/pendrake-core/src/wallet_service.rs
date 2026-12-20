@@ -270,7 +270,7 @@ pub(crate) struct LoadedWallet {
     /// be taken within NOTES_READ_TIMEOUT (see `collect_notes`). Warmed by
     /// `refresh_snapshot`.
     notes: RwLock<Vec<WalletNote>>,
-    /// The messages the Wallet signed (docs/adr/0017). `None` until first asked
+    /// The messages the Wallet signed. `None` until first asked
     /// for, since opening the file runs the key derivation.
     signatures: Mutex<Option<History>>,
     /// The notification policy (ADR-0006): the seen-set, the silent Initial scan,
@@ -1857,7 +1857,7 @@ impl WalletService {
 
     /// Sign a message with the receive authority of one of the Selected Wallet's
     /// unified addresses and keep it in the history. A watch-only Wallet has no
-    /// spending key, so it makes no spend-authority signature (docs/adr/0017).
+    /// spending key, so it makes no spend-authority signature.
     async fn sign_message(&self, args: SignMessageArgs) -> Result<SignedMessage> {
         if args.message.is_empty() {
             return Err(anyhow!("the message is empty"));

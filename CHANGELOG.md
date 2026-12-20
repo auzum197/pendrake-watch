@@ -6,7 +6,7 @@ Addresses has a new Signatures page. A Wallet can sign a text message for one of
 
 A Wallet has no spending key, so it signs with receive authority. That proves knowledge of the incoming viewing key of the address and no control of funds. The Verify dialog checks a signature of either Claim against any address of the Network: spend authority from a wallet that has the spending key, or receive authority. The Claim is picked before the check, and a valid result covers the Orchard receiver of the address only.
 
-The list is kept in `wallets/<id>/signatures.dat`, sealed with the Passphrase, and is deleted with the Wallet. The reasons are in docs/adr/0017.
+The list is kept in `wallets/<id>/signatures.dat`, sealed with the Passphrase, and is deleted with the Wallet.
 
 ---
 

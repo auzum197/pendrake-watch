@@ -72,7 +72,7 @@ The optional text carried by a shielded Note. UTXOs carry none, and one transact
 _Avoid_: message, comment
 
 **Address signature**:
-A signature made off chain that ties a message to the Orchard receiver of an address. A Wallet signs text messages for its own unified addresses, and Pendrake verifies a signature against any address of the Selected Wallet's Network. The messages a Wallet signed are its Signatures list, sealed with the Passphrase and deleted with the Wallet on Remove (docs/adr/0017).
+A signature made off chain that ties a message to the Orchard receiver of an address. A Wallet signs text messages for its own unified addresses, and Pendrake verifies a signature against any address of the Selected Wallet's Network. The messages a Wallet signed are its Signatures list, sealed with the Passphrase and deleted with the Wallet on Remove.
 _Avoid_: message signature, proof, attestation
 
 **Claim**:

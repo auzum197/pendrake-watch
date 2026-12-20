@@ -164,7 +164,7 @@ export type ScannedRange = { start: number, end: number, };
 export type SendKind = "send" | "shield" | "sendToSelf" | "poolMove";
 
 /**
- * What an Address signature proves about its signer (docs/adr/0017). Spend
+ * What an Address signature proves about its signer. Spend
  * authority is control of the address. Receive authority is knowledge of its
  * incoming viewing key, which every holder of the viewing key has.
  */
