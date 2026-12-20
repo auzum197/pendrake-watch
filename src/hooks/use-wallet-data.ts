@@ -8,6 +8,7 @@ import {
   getWalletState,
   onSyncEvent,
   type Balance,
+  type BatchProgress,
   type SyncStatus,
   type Tx,
   type WalletAddress,
@@ -19,6 +20,8 @@ export type WalletData = {
   balance: Balance | null;
   txs: Tx[];
   sync: SyncStatus | null;
+  /** The scan ranges in work right now. Empty when no scan runs. */
+  batches: BatchProgress[];
   addresses: WalletAddress[];
   loaded: boolean;
   error: string | null;
@@ -30,7 +33,10 @@ export type WalletData = {
 // Last good snapshot, kept in module scope so a route change (e.g. opening a tx
 // and coming back) shows the previous balance and history at once instead of
 // flashing empty while the daemon answers again.
-const cache: Omit<WalletData, "loaded" | "error" | "switching" | "reload"> = {
+const cache: Omit<
+  WalletData,
+  "batches" | "loaded" | "error" | "switching" | "reload"
+> = {
   wallet: null,
   balance: null,
   txs: [],
@@ -112,6 +118,7 @@ export function useWalletData(): WalletData {
   const [balance, setBalance] = useState(cache.balance);
   const [txs, setTxs] = useState(cache.txs);
   const [sync, setSync] = useState(cache.sync);
+  const [batches, setBatches] = useState<BatchProgress[]>([]);
   const [addresses, setAddresses] = useState(cache.addresses);
   const [loaded, setLoaded] = useState(cache.wallet !== null);
   const [error, setError] = useState<string | null>(null);
@@ -220,7 +227,9 @@ export function useWalletData(): WalletData {
     window.addEventListener(WALLET_STATE_EVENT, onWalletState);
 
     const onSwitch = () => {
-      if (active) setSwitching(true);
+      if (!active) return;
+      setSwitching(true);
+      setBatches([]);
     };
     window.addEventListener(SWITCH_EVENT, onSwitch);
 
@@ -236,16 +245,19 @@ export function useWalletData(): WalletData {
         case "progress":
           cache.sync = ev.status;
           setSync(ev.status);
+          setBatches(ev.batches);
           break;
         case "finished":
           cache.sync = ev.status;
           setSync(ev.status);
+          setBatches([]);
           refetch();
           break;
         case "transaction":
           refetch();
           break;
         case "error":
+          setBatches([]);
           setSync((prev) =>
             prev
               ? {
@@ -278,6 +290,7 @@ export function useWalletData(): WalletData {
     balance,
     txs,
     sync,
+    batches,
     addresses,
     loaded,
     error,

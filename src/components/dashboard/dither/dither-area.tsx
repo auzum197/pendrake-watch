@@ -1,6 +1,7 @@
 import {
   type CSSProperties,
   type PointerEvent,
+  type ReactNode,
   type RefObject,
   useEffect,
   useLayoutEffect,
@@ -57,6 +58,8 @@ export type DitherAreaProps = Partial<DitherLook> & {
   axes?: boolean;
   bins?: number;
   className?: string;
+  /** Drawn over the plot, in its box, so it lines up with the time axis. */
+  overlay?: ReactNode;
 };
 
 export type Mark = {
@@ -643,6 +646,7 @@ export function DitherArea({
   axes = true,
   bins = 24,
   className,
+  overlay,
   ink = DEFAULT_LOOK.ink,
   variant = DEFAULT_LOOK.variant,
   kind = DEFAULT_LOOK.kind,
@@ -730,6 +734,7 @@ export function DitherArea({
           className="dither-bloom"
           style={bloomStyle(bloom)}
         />
+        {overlay}
         {scrub && mark && <ScrubTip mark={mark} plot={plot} usd={usd} />}
       </div>
       {axes && (

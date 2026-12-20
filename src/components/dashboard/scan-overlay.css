@@ -1,0 +1,85 @@
+/* The scan map over the balance chart. Everything here fades: the map arrives
+   and leaves once per Initial scan, and a completed range dissolves in place.
+   opacity only, so it stays on the GPU. The fades are kept under reduced motion
+   because they carry the state change; only the pulse of a range in work is
+   dropped. */
+
+.scan-overlay {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  animation: scan-fade-in 200ms var(--ease-out-soft) both;
+  transition:
+    opacity 200ms var(--ease-out-soft),
+    visibility 0s linear 0s;
+}
+
+.scan-overlay[data-out="true"] {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 200ms var(--ease-out-soft),
+    visibility 0s linear 200ms;
+}
+
+.scan-gap,
+.scan-band,
+.scan-band-out {
+  position: absolute;
+  inset-block: 0;
+}
+
+.scan-gap,
+.scan-band-out {
+  background-color: var(--card);
+  background-image: repeating-linear-gradient(
+    135deg,
+    rgb(255 255 255 / 0.05) 0 1px,
+    transparent 1px 7px
+  );
+}
+
+.scan-band {
+  border-inline: 1px solid var(--brand);
+  background: color-mix(in srgb, var(--brand) 22%, transparent);
+  animation: scan-band-pulse 700ms cubic-bezier(0.77, 0, 0.175, 1) infinite
+    alternate;
+}
+
+.scan-band-out {
+  animation: scan-fade-out 300ms var(--ease-out-soft) both;
+}
+
+@keyframes scan-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes scan-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes scan-band-pulse {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scan-band {
+    animation: none;
+  }
+}

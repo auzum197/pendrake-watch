@@ -11,6 +11,7 @@ import {
   setDiscreet,
   setFiatEnabled,
   type Balance,
+  type BatchProgress,
   type PricePoint,
   type PriceSpot,
   type SyncStatus,
@@ -77,6 +78,27 @@ const SYNC: Record<Exclude<SyncKind, "closed">, SyncStatus> = {
     error: "scan failed: bad block",
   },
 };
+
+// An Initial scan part way through, out of order as the engine runs it: the tip
+// first, then two islands, then the oldest blocks upward.
+const SCANNED = [
+  { start: 419_200, end: 780_000 },
+  { start: 1_250_000, end: 1_330_000 },
+  { start: 1_840_000, end: 1_990_000 },
+  { start: 2_310_000, end: 2_400_000 },
+];
+
+const BATCHES: BatchProgress[] = [
+  { start: 780_000, end: 830_000 },
+  { start: 1_330_000, end: 1_380_000 },
+].map((range) => ({
+  ...range,
+  id: `${range.start}-${range.end}`,
+  priority: "Historic",
+  outputs: 120_000,
+  phase: "scanning",
+  phaseStartedAtMs: 0,
+}));
 
 const BALANCE: Record<Exclude<BalanceKind, "loading">, Balance> = {
   empty: { orchard: { confirmed: "0", total: "0" } },
@@ -178,6 +200,7 @@ type HomeArgs = {
   switching: boolean;
   sync: SyncKind;
   syncPercent: number;
+  scanMap: boolean;
   balance: BalanceKind;
   history: HistoryKind;
   fiatEnabled: boolean;
@@ -204,7 +227,8 @@ function Home(args: HomeArgs) {
         balance={args.balance === "loading" ? null : BALANCE[args.balance]}
         txs={HISTORY[args.history]}
         notes={walletNotes}
-        sync={sync}
+        sync={sync && args.scanMap ? { ...sync, scannedRanges: SCANNED } : sync}
+        batches={args.scanMap ? BATCHES : []}
         switching={args.switching}
       />
     </div>
@@ -247,6 +271,11 @@ const meta = {
       control: { type: "range", min: 0, max: 100, step: 1 },
       if: { arg: "sync", eq: "syncing" },
     },
+    scanMap: {
+      control: "boolean",
+      description: "The Initial scan, with ranges scanned out of order",
+      if: { arg: "sync", eq: "syncing" },
+    },
     balance: {
       control: "select",
       options: ["loading", "empty", "small", "large"],
@@ -263,6 +292,7 @@ const meta = {
     switching: false,
     sync: "synced",
     syncPercent: 62,
+    scanMap: false,
     balance: "small",
     history: "few",
     fiatEnabled: false,
@@ -277,6 +307,26 @@ type Story = StoryObj<typeof meta>;
 export const Synced: Story = {};
 
 export const Syncing: Story = { args: { sync: "syncing" } };
+
+export const InitialScan: Story = {
+  args: {
+    sync: "syncing",
+    syncPercent: 34,
+    scanMap: true,
+    balance: "large",
+    history: "year",
+  },
+};
+
+export const InitialScanEmpty: Story = {
+  args: {
+    sync: "syncing",
+    syncPercent: 34,
+    scanMap: true,
+    balance: "empty",
+    history: "none",
+  },
+};
 
 export const Unreachable: Story = { args: { sync: "unreachable" } };
 

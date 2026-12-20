@@ -177,6 +177,7 @@ function scanning(
     scannedOutputs: done * OUTPUTS_PER_BLOCK,
     totalOutputs: span * OUTPUTS_PER_BLOCK,
     etaSeconds: Math.ceil((scan.target - syncedHeight) / scan.step),
+    scannedRanges: [{ start: birthday, end: syncedHeight }],
   };
 }
 
