@@ -152,6 +152,11 @@ export type PriceSpot = { usdPerZec: number, fetchedAt: number,
 sources: Array<string>, stale?: boolean, diverged?: boolean, };
 
 /**
+ * A scanned run of blocks, from `start` up to but not including `end`.
+ */
+export type ScannedRange = { start: number, end: number, };
+
+/**
  * What a Sent transaction did, mirroring the ekdromos `SendType`. `Send` paid
  * someone else. The other three only moved the Wallet's own funds, so the balance
  * changed by the fee alone.
@@ -201,7 +206,11 @@ totalOutputs?: number,
 /**
  * Estimated seconds to completion from the observed scan rate.
  */
-etaSeconds?: number, error?: string, 
+etaSeconds?: number, 
+/**
+ * The block ranges already scanned, merged and in height order.
+ */
+scannedRanges?: Array<ScannedRange>, error?: string, 
 /**
  * Set only when the failure was a connectivity failure to the Indexer, so the
  * GUI can offer "Change server". Off (and absent from the wire) otherwise.

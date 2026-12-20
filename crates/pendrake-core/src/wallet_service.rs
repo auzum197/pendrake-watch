@@ -27,11 +27,11 @@ use pendrake_ipc::{
     BatchTiming, Call, CommitBreakdown, ExportUfvkArgs, GetTransactionArgs, ImportType,
     ImportUfvkArgs, Network, NewAddressArgs, Note, NoteDirection, NoteStatus, ParseUfvkArgs,
     ParseUfvkResult, Pool, PoolBalance, PoolCount, PricePoint, PriceSpot, RemoveArgs, RescanArgs,
-    RestartSyncArgs, SelectWalletArgs, SendKind, SetAddressLabelArgs, SetDiscreetArgs,
-    SetFiatEnabledArgs, SetIndexerArgs, SetNotificationsArgs, SetWalletLabelArgs, SyncEvent,
-    SyncFault, SyncPhase, SyncState, SyncStatus, Tx, TxInput, TxKind, TxStatus, UfvkNetwork,
-    UnlockArgs, VerifyPassphraseArgs, ViewMode, WalletAddress, WalletNote, WalletState,
-    WalletSummary,
+    RestartSyncArgs, ScannedRange, SelectWalletArgs, SendKind, SetAddressLabelArgs,
+    SetDiscreetArgs, SetFiatEnabledArgs, SetIndexerArgs, SetNotificationsArgs, SetWalletLabelArgs,
+    SyncEvent, SyncFault, SyncPhase, SyncState, SyncStatus, Tx, TxInput, TxKind, TxStatus,
+    UfvkNetwork, UnlockArgs, VerifyPassphraseArgs, ViewMode, WalletAddress, WalletNote,
+    WalletState, WalletSummary,
 };
 use tokio::sync::broadcast::{self, error::RecvError};
 use tokio::sync::{Mutex, Notify, RwLock};
@@ -40,6 +40,7 @@ use pepper_sync::config::{
     PerformanceLevel, SyncConfig, TransparentAddressDiscovery, UnrecognizedBundlePolicy,
 };
 use pepper_sync::events::{ScanTiming, SequencedSyncEvent, SyncEvent as LibSyncEvent};
+use pepper_sync::sync::ScanPriority;
 use zcash_primitives::transaction::TxId;
 use zcash_protocol::consensus::{BlockHeight, NetworkUpgrade, Parameters};
 use zcash_protocol::value::Zatoshis;
@@ -583,6 +584,9 @@ struct RoundView {
     synced_height: u32,
     chain_tip: u32,
     in_flight: Vec<Batch>,
+    /// The scanned block ranges, merged and in height order. Unknown until the
+    /// scheduler sends its first plan.
+    scanned: Option<Vec<Range<u32>>>,
     /// Recent committed batches as (outputs, timing), for the scan/commit rates.
     timing_log: VecDeque<(u64, ScanTiming)>,
     /// Recent commits as (time, cumulative outputs), for the overall ETA rate.
@@ -691,6 +695,15 @@ impl RoundView {
             percent: self.percent(),
             scanned_outputs: Some(self.scanned_outputs),
             total_outputs: Some(self.total_outputs),
+            scanned_ranges: self.scanned.as_ref().map(|ranges| {
+                ranges
+                    .iter()
+                    .map(|r| ScannedRange {
+                        start: r.start,
+                        end: r.end,
+                    })
+                    .collect()
+            }),
             last_synced_at: None,
         }
     }
@@ -2941,6 +2954,10 @@ impl WalletService {
                 let outputs = u64::from(sapling_outputs + orchard_outputs + ironwood_outputs);
                 view.scanned_outputs += outputs;
                 view.synced_height = view.synced_height.max(range.end);
+                if let Some(scanned) = view.scanned.take() {
+                    view.scanned =
+                        Some(merged(scanned.into_iter().chain([range.clone()]).collect()));
+                }
                 view.timing_log.push_back((outputs, timing));
                 if view.timing_log.len() > TIMING_WINDOW {
                     view.timing_log.pop_front();
@@ -2981,8 +2998,22 @@ impl WalletService {
             LibSyncEvent::TipMoved { to } => {
                 view.chain_tip = view.chain_tip.max(u32::from(to));
             }
-            // Advisory scheduler snapshot. The round view tracks batches, not ranges.
-            LibSyncEvent::ScanPlanUpdated { .. } => {}
+            // Advisory scheduler snapshot. Its scanned ranges replace the tally the
+            // committed batches built, which covers a GUI that opens mid-scan.
+            LibSyncEvent::ScanPlanUpdated { ranges } => {
+                view.scanned = Some(merged(
+                    ranges
+                        .iter()
+                        .filter(|r| {
+                            matches!(
+                                r.priority(),
+                                ScanPriority::Scanned | ScanPriority::ScannedWithoutMapping
+                            )
+                        })
+                        .map(|r| height_range(r.block_range()))
+                        .collect(),
+                ));
+            }
             LibSyncEvent::WalletScanned {
                 wallet_id,
                 scanned_height,
@@ -3051,6 +3082,7 @@ impl WalletService {
                 percent: span_percent(birthday, scanned, end),
                 scanned_outputs: None,
                 total_outputs: None,
+                scanned_ranges: None,
                 last_synced_at: guard.last_synced_at,
             };
             guard.clone()
@@ -3292,6 +3324,7 @@ impl WalletService {
             guard.synced_height = synced_height;
             guard.chain_tip = guard.chain_tip.max(synced_height);
             guard.percent = 100;
+            guard.scanned_ranges = None;
             guard.last_synced_at = Some(now_secs());
             guard.clone()
         };
@@ -3414,6 +3447,19 @@ fn chain_of(network: Network) -> ChainType {
         Network::Testnet => ChainType::Testnet,
         Network::Regtest => ChainType::Regtest(REGTEST_NETWORK),
     }
+}
+
+/// Sort block ranges by height and join the ones that touch or overlap.
+fn merged(mut ranges: Vec<Range<u32>>) -> Vec<Range<u32>> {
+    ranges.sort_by_key(|r| r.start);
+    let mut out: Vec<Range<u32>> = Vec::with_capacity(ranges.len());
+    for range in ranges {
+        match out.last_mut() {
+            Some(last) if range.start <= last.end => last.end = last.end.max(range.end),
+            _ => out.push(range),
+        }
+    }
+    out
 }
 
 /// How far `at` is from `start` to `end`, as a percent.
@@ -3783,6 +3829,12 @@ fn map_balance(bal: &AccountBalance) -> Balance {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn merged_joins_touching_and_overlapping_ranges() {
+        let ranges = vec![30..40, 0..10, 10..20, 35..50, 60..70];
+        assert_eq!(merged(ranges), vec![0..20, 30..50, 60..70]);
+    }
     use crate::notify::NullNotifier;
 
     // An isolated data root under the temp dir, wiped first so a rerun starts clean.
