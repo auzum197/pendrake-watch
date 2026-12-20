@@ -3087,10 +3087,24 @@ impl WalletService {
             };
             guard.clone()
         };
+        // The scan of a Wallet that is behind sends no batch events. Its next
+        // batch starts after the last scanned block, so the GUI can still show
+        // where the scan is.
+        let start = scanned + 1;
+        let next = start..(start + BEHIND_BATCH_BLOCKS).min(end + 1);
         let _ = self.events.send(SyncEvent::Progress {
             wallet_id: w.id.clone(),
             status,
-            batches: Vec::new(),
+            batches: vec![BatchProgress {
+                id: range_id(&next),
+                start: next.start,
+                end: next.end,
+                priority: "Behind".to_owned(),
+                outputs: 0,
+                phase: BatchPhase::Scanning,
+                phase_started_at_ms: now_ms(),
+                expected_secs: None,
+            }],
         });
     }
 
@@ -3448,6 +3462,9 @@ fn chain_of(network: Network) -> ChainType {
         Network::Regtest => ChainType::Regtest(REGTEST_NETWORK),
     }
 }
+
+/// How many blocks the engine reads in one batch for a Wallet that is behind.
+const BEHIND_BATCH_BLOCKS: u32 = 1_000;
 
 /// Sort block ranges by height and join the ones that touch or overlap.
 fn merged(mut ranges: Vec<Range<u32>>) -> Vec<Range<u32>> {

@@ -48,3 +48,24 @@
 .discreet-mask.discreet-peek-edge {
 	animation-name: discreet-peek-fade;
 }
+
+.discreet-glyph-in {
+	display: inline-block;
+	animation: discreet-glyph-in 240ms var(--ease-out-soft, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+@keyframes discreet-glyph-in {
+	from {
+		opacity: 0;
+		filter: blur(4px);
+		transform: translateY(0.12em);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	@keyframes discreet-glyph-in {
+		from {
+			opacity: 0;
+		}
+	}
+}

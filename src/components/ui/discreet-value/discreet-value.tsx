@@ -203,16 +203,68 @@ export function DiscreetPeek({
   );
 }
 
+const DECIMAL =
+  new Intl.NumberFormat().formatToParts(1.1).find((p) => p.type === "decimal")
+    ?.value ?? ".";
+const NO_GLYPHS: ReadonlySet<string> = new Set();
+
+// One key per glyph: its place counted from the decimal point, and the glyph
+// itself. A digit that changes gets a new key, a digit that stays keeps its own,
+// also when the amount grows by a digit on either side.
+function glyphKeys(text: string): string[] {
+  const point = text.lastIndexOf(DECIMAL);
+  const anchor = point < 0 ? text.length : point;
+  return [...text].map((char, i) => `${anchor - i}:${char}`);
+}
+
+// An amount that changes while it is on screen. Only the glyphs that differ from
+// the amount before come in again, so the eye lands on the part that moved and
+// the rest holds still.
+function LiveText({ text }: { text: string }) {
+  const [seen, setSeen] = useState(text);
+  const [fresh, setFresh] = useState(NO_GLYPHS);
+  if (seen !== text) {
+    const before = new Set(glyphKeys(seen));
+    setSeen(text);
+    setFresh(
+      animationsEnabled()
+        ? new Set(glyphKeys(text).filter((key) => !before.has(key)))
+        : NO_GLYPHS,
+    );
+  }
+  const keys = glyphKeys(text);
+  return (
+    <>
+      <span className="sr-only">{text}</span>
+      <span aria-hidden>
+        {[...text].map((char, i) => (
+          <span
+            key={keys[i]}
+            className={
+              fresh.has(keys[i]) ? "discreet-glyph-in" : "inline-block"
+            }
+          >
+            {char}
+          </span>
+        ))}
+      </span>
+    </>
+  );
+}
+
 export function DiscreetValue({
   kind,
   children,
   className,
   peekable = true,
+  live = false,
 }: {
   kind: DiscreetKind;
   children: string;
   className?: string;
   peekable?: boolean;
+  /** Bring changed glyphs in with a short fade when the value updates. */
+  live?: boolean;
 }) {
   const masked = useMasked();
   const target = masked ? MASKS[kind] : children;
@@ -246,7 +298,11 @@ export function DiscreetValue({
 
   const text = frame ?? target;
   if (!masked) {
-    return <span className={`tabular-nums ${className ?? ""}`}>{text}</span>;
+    return (
+      <span className={`tabular-nums ${className ?? ""}`}>
+        {live && frame === null ? <LiveText text={text} /> : text}
+      </span>
+    );
   }
   if (!peekable) {
     return (
