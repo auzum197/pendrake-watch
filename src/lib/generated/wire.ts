@@ -164,6 +164,30 @@ export type ScannedRange = { start: number, end: number, };
 export type SendKind = "send" | "shield" | "sendToSelf" | "poolMove";
 
 /**
+ * What an Address signature proves about its signer (docs/adr/0017). Spend
+ * authority is control of the address. Receive authority is knowledge of its
+ * incoming viewing key, which every holder of the viewing key has.
+ */
+export type SignatureClaim = "spend" | "receive";
+
+/**
+ * The answer to [`Call::VerifySignature`]. A signature that does not parse is
+ * `Invalid`. An address that cannot carry the claim has its own answer, so the
+ * GUI can say what to fix.
+ */
+export type SignatureVerdict = "valid" | "invalid" | "notAnAddress" | "noOrchardReceiver";
+
+/**
+ * One message the Wallet signed with the receive authority of one of its
+ * addresses. The address is named by its id, since its encoding can change.
+ */
+export type SignedMessage = { id: string, addressId: string, message: string, signature: string, 
+/**
+ * Unix seconds.
+ */
+time: number, };
+
+/**
  * A line the daemon pushes to a subscribed client as the Wallets scan. Tagged by
  * `event`, so a reader distinguishes it from a request [`Response`] (which carries
  * `ok`/`id`) on the shared connection. Every Wallet syncs at once, so each

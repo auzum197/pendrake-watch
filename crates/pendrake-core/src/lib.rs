@@ -10,6 +10,7 @@ mod notify_policy;
 mod paths;
 mod price;
 mod run;
+mod signatures;
 pub mod transport;
 mod ufvk;
 mod wallet_service;

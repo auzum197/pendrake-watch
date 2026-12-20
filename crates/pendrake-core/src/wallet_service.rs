@@ -29,9 +29,9 @@ use pendrake_ipc::{
     ParseUfvkResult, Pool, PoolBalance, PoolCount, PricePoint, PriceSpot, RemoveArgs, RescanArgs,
     RestartSyncArgs, ScannedRange, SelectWalletArgs, SendKind, SetAddressLabelArgs,
     SetDiscreetArgs, SetFiatEnabledArgs, SetIndexerArgs, SetNotificationsArgs, SetWalletLabelArgs,
-    SyncEvent, SyncFault, SyncPhase, SyncState, SyncStatus, Tx, TxInput, TxKind, TxStatus,
-    UfvkNetwork, UnlockArgs, VerifyPassphraseArgs, ViewMode, WalletAddress, WalletNote,
-    WalletState, WalletSummary,
+    SignMessageArgs, SignatureVerdict, SignedMessage, SyncEvent, SyncFault, SyncPhase, SyncState,
+    SyncStatus, Tx, TxInput, TxKind, TxStatus, UfvkNetwork, UnlockArgs, VerifyPassphraseArgs,
+    VerifySignatureArgs, ViewMode, WalletAddress, WalletNote, WalletState, WalletSummary,
 };
 use tokio::sync::broadcast::{self, error::RecvError};
 use tokio::sync::{Mutex, Notify, RwLock};
@@ -77,6 +77,7 @@ use crate::notify::Notifier;
 use crate::notify_policy::{Disposition, NotificationPolicy};
 use crate::paths::{AddressMeta, Meta, Paths, Settings};
 use crate::price::{today, PriceCache, PriceFetcher};
+use crate::signatures::{new_session, record_id, verdict, History, MAX_MESSAGE_BYTES};
 use crate::ufvk::{parse_ufvk, UfvkError};
 
 /// Gap between sync rounds once a round has finished cleanly. Kept short so a
@@ -269,6 +270,9 @@ pub(crate) struct LoadedWallet {
     /// be taken within NOTES_READ_TIMEOUT (see `collect_notes`). Warmed by
     /// `refresh_snapshot`.
     notes: RwLock<Vec<WalletNote>>,
+    /// The messages the Wallet signed (docs/adr/0017). `None` until first asked
+    /// for, since opening the file runs the key derivation.
+    signatures: Mutex<Option<History>>,
     /// The notification policy (ADR-0006): the seen-set, the silent Initial scan,
     /// and the one-time "scan finished" crossing.
     notify: NotificationPolicy,
@@ -303,6 +307,7 @@ impl LoadedWallet {
             balance: RwLock::new(None),
             addresses: RwLock::new(Vec::new()),
             notes: RwLock::new(Vec::new()),
+            signatures: Mutex::new(None),
             notify,
             wrong_chain_notified: AtomicBool::new(false),
             notifications_enabled: AtomicBool::new(meta.notifications_enabled),
@@ -1263,6 +1268,9 @@ impl WalletService {
             Call::SetAddressLabel(SetAddressLabelArgs { id, label }) => {
                 Ok(to_value(self.set_address_label(&id, &label).await?)?)
             }
+            Call::GetSignatures => Ok(to_value(self.signatures().await?)?),
+            Call::SignMessage(args) => Ok(to_value(self.sign_message(args).await?)?),
+            Call::VerifySignature(args) => Ok(to_value(self.verify_signature(args).await?)?),
             Call::GetAddresses => {
                 let addresses = match self.selected().await {
                     Some(w) => w.addresses.read().await.clone(),
@@ -1816,6 +1824,110 @@ impl WalletService {
             row.label = label;
         }
         Ok(addresses.clone())
+    }
+
+    /// The signature history of a Wallet, read from its file the first time.
+    async fn open_history<'a>(
+        &self,
+        w: &LoadedWallet,
+        slot: &'a mut Option<History>,
+    ) -> Result<&'a mut History> {
+        let history = match slot.take() {
+            Some(history) => history,
+            None => {
+                let file = w.paths.signatures_file.clone();
+                let passphrase = self.session_passphrase.lock().await.clone();
+                tokio::task::spawn_blocking(move || {
+                    History::open(file, passphrase.as_deref().map(String::as_str))
+                })
+                .await??
+            }
+        };
+        Ok(slot.insert(history))
+    }
+
+    /// The messages the Selected Wallet signed, newest first.
+    async fn signatures(&self) -> Result<Vec<SignedMessage>> {
+        let Some(w) = self.selected().await else {
+            return Ok(Vec::new());
+        };
+        let mut slot = w.signatures.lock().await;
+        Ok(self.open_history(&w, &mut slot).await?.signed().to_vec())
+    }
+
+    /// Sign a message with the receive authority of one of the Selected Wallet's
+    /// unified addresses and keep it in the history. A watch-only Wallet has no
+    /// spending key, so it makes no spend-authority signature (docs/adr/0017).
+    async fn sign_message(&self, args: SignMessageArgs) -> Result<SignedMessage> {
+        if args.message.is_empty() {
+            return Err(anyhow!("the message is empty"));
+        }
+        if args.message.len() > MAX_MESSAGE_BYTES {
+            return Err(anyhow!(
+                "the message is longer than {MAX_MESSAGE_BYTES} bytes"
+            ));
+        }
+        let w = self.selected_or_err().await?;
+        let mut slot = w.signatures.lock().await;
+        let history = self.open_history(&w, &mut slot).await?;
+
+        let signature = {
+            let guard = w.engine.client.lock().await;
+            let (Some(client), Some(wallet_id)) = (guard.as_ref(), w.wallet_id()) else {
+                return Err(anyhow!("this Wallet is not open"));
+            };
+            let receiver = client
+                .unified_addresses()
+                .await
+                .into_iter()
+                .find_map(|(id, ua)| match id {
+                    WalletUnifiedAddressId::Shielded(id)
+                        if id.account_id.wallet_id == wallet_id
+                            && address_id(AddressKind::Unified, id.address_index)
+                                == args.address_id =>
+                    {
+                        Some(ua.address().orchard().copied())
+                    }
+                    _ => None,
+                })
+                .ok_or_else(|| anyhow!("the address is not in the Wallet"))?
+                .ok_or_else(|| anyhow!("the address has no Orchard receiver"))?;
+            client
+                .sign_receive_authority(&receiver, args.message.as_bytes())
+                .await
+                .map_err(|e| anyhow!("couldn't sign the message: {e}"))?
+                .to_string()
+        };
+
+        let made = SignedMessage {
+            id: record_id(&signature),
+            address_id: args.address_id,
+            message: args.message,
+            signature,
+            time: now_secs(),
+        };
+        if !history.is_sealed() {
+            if let Some(passphrase) = self.session_passphrase.lock().await.clone() {
+                let session =
+                    tokio::task::spawn_blocking(move || new_session(&passphrase)).await??;
+                history.seal(session);
+            }
+        }
+        history.add(made.clone())?;
+        Ok(made)
+    }
+
+    /// Check a signature against an address of the Selected Wallet's Network.
+    /// The address can be anyone's: verification uses no key.
+    async fn verify_signature(&self, args: VerifySignatureArgs) -> Result<SignatureVerdict> {
+        if args.message.len() > MAX_MESSAGE_BYTES {
+            return Err(anyhow!(
+                "the message is longer than {MAX_MESSAGE_BYTES} bytes"
+            ));
+        }
+        let w = self.selected_or_err().await?;
+        let chain = chain_of(w.meta.read().await.network);
+        Ok(tokio::task::spawn_blocking(move || verdict(chain, &args)).await?)
     }
 
     /// Import a UFVK as a new Wallet. The first Wallet of a Network creates the
@@ -3853,6 +3965,8 @@ mod tests {
         assert_eq!(merged(ranges), vec![0..20, 30..50, 60..70]);
     }
     use crate::notify::NullNotifier;
+    use crate::signatures::sealed;
+    use pendrake_ipc::SignatureClaim;
 
     // An isolated data root under the temp dir, wiped first so a rerun starts clean.
     fn test_paths(name: &str) -> Paths {
@@ -4969,6 +5083,134 @@ mod tests {
 
         service.refresh_snapshot(&wallet).await;
         assert_eq!(wallet.addresses.read().await[0].label, None);
+    }
+
+    fn check(address: &str, made: &SignedMessage) -> VerifySignatureArgs {
+        VerifySignatureArgs {
+            claim: SignatureClaim::Receive,
+            address: address.into(),
+            message: made.message.clone(),
+            signature: made.signature.clone(),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_signed_message_verifies_as_receive_authority_only() {
+        let (service, wallet) = open_wallet("signature-verifies").await;
+        let row = wallet.addresses.read().await[0].clone();
+
+        let made = service
+            .sign_message(SignMessageArgs {
+                address_id: row.id.clone(),
+                message: "I can see this address".into(),
+            })
+            .await
+            .unwrap();
+
+        assert_eq!(made.address_id, row.id);
+        let valid = check(&row.address, &made);
+        assert_eq!(
+            service.verify_signature(valid).await.unwrap(),
+            SignatureVerdict::Valid
+        );
+        let tampered = VerifySignatureArgs {
+            message: "I can spend from this address".into(),
+            ..check(&row.address, &made)
+        };
+        assert_eq!(
+            service.verify_signature(tampered).await.unwrap(),
+            SignatureVerdict::Invalid
+        );
+        let as_spend = VerifySignatureArgs {
+            claim: SignatureClaim::Spend,
+            ..check(&row.address, &made)
+        };
+        assert_eq!(
+            service.verify_signature(as_spend).await.unwrap(),
+            SignatureVerdict::Invalid
+        );
+    }
+
+    #[tokio::test]
+    async fn a_signed_message_is_kept_newest_first_and_survives_a_restart() {
+        let (service, wallet) = open_wallet("signature-history").await;
+        let id = wallet.addresses.read().await[0].id.clone();
+        let sign = |message: &str| {
+            service.sign_message(SignMessageArgs {
+                address_id: id.clone(),
+                message: message.into(),
+            })
+        };
+
+        let first = sign("first").await.unwrap();
+        let second = sign("second").await.unwrap();
+
+        assert_eq!(
+            service.signatures().await.unwrap(),
+            [second.clone(), first.clone()]
+        );
+        assert!(!sealed(&wallet.paths.signatures_file));
+        *wallet.signatures.lock().await = None;
+        assert_eq!(service.signatures().await.unwrap(), [second, first]);
+    }
+
+    #[tokio::test]
+    async fn the_signature_history_is_sealed_with_the_session_passphrase() {
+        let (service, wallet) = open_wallet("signature-sealed").await;
+        *service.session_passphrase.lock().await = Some(Zeroizing::new("pw".into()));
+        let id = wallet.addresses.read().await[0].id.clone();
+
+        let made = service
+            .sign_message(SignMessageArgs {
+                address_id: id,
+                message: "sealed".into(),
+            })
+            .await
+            .unwrap();
+
+        assert!(sealed(&wallet.paths.signatures_file));
+        *wallet.signatures.lock().await = None;
+        assert_eq!(service.signatures().await.unwrap(), [made]);
+    }
+
+    #[tokio::test]
+    async fn a_message_is_not_signed_for_an_address_the_wallet_does_not_have() {
+        let (service, wallet) = open_wallet("signature-foreign").await;
+        let transparent = wallet
+            .addresses
+            .read()
+            .await
+            .iter()
+            .find(|a| a.kind == AddressKind::Transparent)
+            .map(|a| a.id.clone())
+            .unwrap();
+
+        for address_id in [transparent, "u9999".to_owned()] {
+            let refused = service
+                .sign_message(SignMessageArgs {
+                    address_id,
+                    message: "hello".into(),
+                })
+                .await;
+            assert!(refused.is_err());
+        }
+        assert!(service.signatures().await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn an_empty_or_oversized_message_is_refused() {
+        let (service, wallet) = open_wallet("signature-bounds").await;
+        let id = wallet.addresses.read().await[0].id.clone();
+
+        for message in [String::new(), "x".repeat(MAX_MESSAGE_BYTES + 1)] {
+            let refused = service
+                .sign_message(SignMessageArgs {
+                    address_id: id.clone(),
+                    message,
+                })
+                .await;
+            assert!(refused.is_err());
+        }
     }
 
     fn cached_note() -> WalletNote {
