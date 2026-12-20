@@ -1,5 +1,15 @@
 # Pendrake Watch — Update log
 
+## 2026-12-20: address signatures
+
+Addresses has a new Signatures page. A Wallet can sign a text message for one of its unified addresses, and the page lists the messages it signed. A row opens to show the signature, with a button that copies it and one that verifies it in place. The address panel has a Sign message row that opens the dialog for that address.
+
+A Wallet has no spending key, so it signs with receive authority. That proves knowledge of the incoming viewing key of the address and no control of funds. The Verify dialog checks a signature of either Claim against any address of the Network: spend authority from a wallet that has the spending key, or receive authority. The Claim is picked before the check, and a valid result covers the Orchard receiver of the address only.
+
+The list is kept in `wallets/<id>/signatures.dat`, sealed with the Passphrase, and is deleted with the Wallet.
+
+---
+
 ## 2026-12-19: one wallet file per Network
 
 The Wallets of one Network now share one wallet file, `wallets/mainnet.dat` and its testnet and regtest siblings. Each Wallet used to have its own file and its own sync loop, so each one downloaded and scanned the same blocks. One loop per Network now scans each block once for all of them. The reasons are in docs/adr/0016.

@@ -42,6 +42,9 @@ export type AddressKind = Wire.AddressKind;
 export type AddressReceiver = Wire.AddressReceiver;
 export type AddressRevision = Wire.AddressRevision;
 export type AddressPreview = Wire.AddressPreview;
+export type SignedMessage = Wire.SignedMessage;
+export type SignatureClaim = Wire.SignatureClaim;
+export type SignatureVerdict = Wire.SignatureVerdict;
 export type WalletNote = Wire.WalletNote;
 export type WalletState = Wire.WalletState;
 export type WalletSummary = Wire.WalletSummary;
@@ -207,6 +210,26 @@ export function setAddressLabel(
   label: string,
 ): Promise<WalletAddress[]> {
   return invoke("set_address_label", { id, label });
+}
+
+export function getSignatures(): Promise<SignedMessage[]> {
+  return invoke("get_signatures");
+}
+
+export function signMessage(
+  addressId: string,
+  message: string,
+): Promise<SignedMessage> {
+  return invoke("sign_message", { addressId, message });
+}
+
+export function verifySignature(check: {
+  claim: SignatureClaim;
+  address: string;
+  message: string;
+  signature: string;
+}): Promise<SignatureVerdict> {
+  return invoke("verify_signature", check);
 }
 
 export function onSyncEvent(

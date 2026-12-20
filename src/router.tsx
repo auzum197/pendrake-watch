@@ -16,6 +16,7 @@ import { ActivityPage } from "@/routes/activity";
 import { AddressesPage } from "@/routes/addresses";
 import { AddressPaymentsPage } from "@/routes/address-payments";
 import { NotesPage } from "@/routes/notes";
+import { SignaturesPage } from "@/routes/signatures";
 import { UnlockPage } from "@/routes/unlock";
 
 const rootRoute = createRootRoute({
@@ -97,6 +98,15 @@ const addressPaymentsRoute = createRoute({
   component: AddressPaymentsPage,
 });
 
+const signaturesRoute = createRoute({
+  getParentRoute: () => appLayoutRoute,
+  path: "/addresses/signatures",
+  validateSearch: (s: Record<string, unknown>): { sign?: string } => ({
+    sign: typeof s.sign === "string" ? s.sign : undefined,
+  }),
+  component: SignaturesPage,
+});
+
 const unlockRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/unlock",
@@ -113,6 +123,7 @@ const routeTree = rootRoute.addChildren([
     activityRoute,
     addressesRoute,
     addressPaymentsRoute,
+    signaturesRoute,
     notesRoute,
     txRoute,
   ]),

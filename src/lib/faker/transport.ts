@@ -20,6 +20,8 @@ const LATENCY_MS: Record<string, number> = {
   rescan_wallet: 300,
   export_ufvk: 300,
   verify_passphrase: 250,
+  sign_message: 300,
+  verify_signature: 450,
 };
 
 export function invoke<T>(

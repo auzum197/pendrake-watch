@@ -15,7 +15,8 @@ use pendrake_ipc::{
     AddressKind, AddressRevision, BirthdayInput, Call, ExportUfvkArgs, GetTransactionArgs,
     ImportUfvkArgs, Network, NewAddressArgs, ParseUfvkArgs, RemoveArgs, Request, RescanArgs,
     RestartSyncArgs, SelectWalletArgs, SetAddressLabelArgs, SetDiscreetArgs, SetFiatEnabledArgs,
-    SetIndexerArgs, SetNotificationsArgs, SetWalletLabelArgs, UnlockArgs, VerifyPassphraseArgs,
+    SetIndexerArgs, SetNotificationsArgs, SetWalletLabelArgs, SignMessageArgs, SignatureClaim,
+    UnlockArgs, VerifyPassphraseArgs, VerifySignatureArgs,
 };
 use serde_json::Value;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -489,6 +490,36 @@ async fn set_address_label(id: String, label: String) -> Result<Value, String> {
 }
 
 #[tauri::command]
+async fn get_signatures() -> Result<Value, String> {
+    request(Call::GetSignatures).await
+}
+
+#[tauri::command]
+async fn sign_message(address_id: String, message: String) -> Result<Value, String> {
+    request(Call::SignMessage(SignMessageArgs {
+        address_id,
+        message,
+    }))
+    .await
+}
+
+#[tauri::command]
+async fn verify_signature(
+    claim: SignatureClaim,
+    address: String,
+    message: String,
+    signature: String,
+) -> Result<Value, String> {
+    request(Call::VerifySignature(VerifySignatureArgs {
+        claim,
+        address,
+        message,
+        signature,
+    }))
+    .await
+}
+
+#[tauri::command]
 async fn get_sync_status() -> Result<Value, String> {
     match request(Call::GetSyncStatus).await {
         Ok(v) => Ok(v),
@@ -788,6 +819,9 @@ pub fn run() {
             preview_address,
             new_address,
             set_address_label,
+            get_signatures,
+            sign_message,
+            verify_signature,
             get_sync_status,
             get_balance,
             get_transactions,

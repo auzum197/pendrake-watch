@@ -54,6 +54,9 @@ pub enum Call {
     PreviewAddress,
     NewAddress(NewAddressArgs),
     SetAddressLabel(SetAddressLabelArgs),
+    GetSignatures,
+    SignMessage(SignMessageArgs),
+    VerifySignature(VerifySignatureArgs),
     ParseUfvk(ParseUfvkArgs),
     ImportUfvk(ImportUfvkArgs),
     SetIndexer(SetIndexerArgs),
@@ -97,6 +100,7 @@ impl Call {
             | Call::SetWalletLabel(_)
             | Call::NewAddress(_)
             | Call::SetAddressLabel(_)
+            | Call::SignMessage(_)
             | Call::RescanWallet(_)
             | Call::RestartSync(_)
             | Call::Shutdown => true,
@@ -106,6 +110,8 @@ impl Call {
             | Call::GetNotes
             | Call::GetAddresses
             | Call::PreviewAddress
+            | Call::GetSignatures
+            | Call::VerifySignature(_)
             | Call::ExportUfvk(_)
             | Call::GetSpotPrice
             | Call::GetPriceHistory
@@ -141,6 +147,9 @@ impl Call {
             | Call::PreviewAddress
             | Call::NewAddress(_)
             | Call::SetAddressLabel(_)
+            | Call::GetSignatures
+            | Call::SignMessage(_)
+            | Call::VerifySignature(_)
             | Call::SetIndexer(_)
             | Call::SetNotifications(_)
             | Call::ExportUfvk(_)
@@ -337,6 +346,67 @@ pub struct SetAddressLabelArgs {
     pub id: String,
     /// Empty string clears the label.
     pub label: String,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignMessageArgs {
+    /// The id of a unified address of the Selected Wallet.
+    pub address_id: String,
+    /// Signed as its UTF-8 bytes, with no trimming.
+    pub message: String,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VerifySignatureArgs {
+    pub claim: SignatureClaim,
+    /// A unified address of the Selected Wallet's Network. It does not have to
+    /// be one of the Wallet's own.
+    pub address: String,
+    pub message: String,
+    pub signature: String,
+}
+
+/// What an Address signature proves about its signer. Spend
+/// authority is control of the address. Receive authority is knowledge of its
+/// incoming viewing key, which every holder of the viewing key has.
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
+#[cfg_attr(feature = "bindings", ts(export, export_to = "wire.ts"))]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum SignatureClaim {
+    Spend,
+    Receive,
+}
+
+/// The answer to [`Call::VerifySignature`]. A signature that does not parse is
+/// `Invalid`. An address that cannot carry the claim has its own answer, so the
+/// GUI can say what to fix.
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
+#[cfg_attr(feature = "bindings", ts(export, export_to = "wire.ts"))]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum SignatureVerdict {
+    Valid,
+    Invalid,
+    NotAnAddress,
+    NoOrchardReceiver,
+}
+
+/// One message the Wallet signed with the receive authority of one of its
+/// addresses. The address is named by its id, since its encoding can change.
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS))]
+#[cfg_attr(feature = "bindings", ts(export, export_to = "wire.ts"))]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SignedMessage {
+    pub id: String,
+    pub address_id: String,
+    pub message: String,
+    pub signature: String,
+    /// Unix seconds.
+    pub time: u64,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

@@ -15,6 +15,7 @@
 //!     <id>/
 //!       meta.json
 //!       notified.json     # per-wallet seen-set
+//!       signatures.dat    # the messages the wallet signed, sealed with the Passphrase
 //! ```
 //!
 //! One ekdromos wallet file holds every Wallet of a Network (docs/adr/0016).
@@ -55,6 +56,8 @@ pub struct Paths {
     pub meta_file: PathBuf,
     /// Txids already notified for this wallet.
     pub notified_file: PathBuf,
+    /// The messages this wallet signed.
+    pub signatures_file: PathBuf,
 }
 
 impl Paths {
@@ -83,6 +86,7 @@ impl Paths {
             wallet_dir: root.join("wallet"),
             meta_file: root.join("meta.json"),
             notified_file: root.join("notified.json"),
+            signatures_file: root.join("signatures.dat"),
             root,
         }
     }
@@ -95,6 +99,7 @@ impl Paths {
             wallet_dir: dir.join("wallet"),
             meta_file: dir.join("meta.json"),
             notified_file: dir.join("notified.json"),
+            signatures_file: dir.join("signatures.dat"),
             ..self.clone()
         }
     }
