@@ -49,10 +49,11 @@ stage-daemon-target triple *cargo_args:
     mkdir -p src-tauri/binaries
     EXT=""; case "{{triple}}" in *windows*) EXT=".exe";; esac; cp "crates/target/{{triple}}/release/pendraked$EXT" "src-tauri/binaries/pendraked-{{triple}}$EXT"
 
-# Build the GUI as a .app bundle (skips the DMG). Stages the daemon first so the
-# externalBin sidecar resolves during the build.
+# Build the GUI as a .app bundle (skips the DMG). Builds the Swift helper first
+# so it lands in Contents/Library/LoginItems/PendrakeSync.app.
 [group('build')]
-bundle: stage-daemon
+bundle:
+    just macos helper
     pnpm tauri build --bundles app
 
 # Build both Rust workspaces and the production GUI in release.
@@ -64,8 +65,8 @@ build-release: stage-daemon
 # Build release and bundle installable packages. On Linux this produces the
 # .deb, .rpm, and .AppImage under src-tauri/target/release/bundle.
 [group('build')]
-package: stage-daemon
-    cd crates && cargo build --release
+package:
+    if [ "$(uname -s)" = "Darwin" ]; then just macos helper; else just stage-daemon && (cd crates && cargo build --release); fi
     pnpm tauri build
 
 # Run the website (website/) with hot reload.

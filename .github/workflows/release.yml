@@ -110,14 +110,6 @@ jobs:
 
       - uses: extractions/setup-just@v3
 
-      # The Swift helper is not part of the Tauri bundle. It builds on one
-      # matrix leg so a release still catches breakage in it.
-      - name: Build macOS helper
-        if: matrix.target == 'aarch64-apple-darwin'
-        run: scripts/build-macos-helper.sh
-        env:
-          PENDRAKE_HELPER_PROFILE: release
-
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
@@ -139,12 +131,18 @@ jobs:
           done
           exit "$missing"
 
-      - name: Build and stage the daemon sidecar
-        run: just stage-daemon-target "$TARGET" --locked
+      - name: Build and sign the macOS helper
+        run: just macos helper-target "$TARGET" --locked
+        env:
+          PENDRAKE_HELPER_PROFILE: release
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
 
-      # Tauri imports the certificate into a temporary keychain, signs the app
-      # and the sidecar with the hardened runtime, notarizes and staples the
-      # .app, then builds and signs the DMG.
+      # Tauri imports the certificate into a temporary keychain, embeds the
+      # signed PendrakeSync.app under Contents/Library/LoginItems/, signs the
+      # app with the hardened runtime, notarizes and staples the .app, then
+      # builds and signs the DMG.
       - name: Build, sign and notarize the app
         run: pnpm tauri build --target "$TARGET"
         env:

@@ -2561,6 +2561,7 @@ version = "0.0.6-alpha.2"
 dependencies = [
  "anyhow",
  "notify-rust",
+ "objc2",
  "pendrake-core",
  "pendrake-ipc",
  "serde_json",

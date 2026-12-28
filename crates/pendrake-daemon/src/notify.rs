@@ -48,6 +48,23 @@ impl Notifier for DesktopNotifier {
     }
 }
 
+#[cfg(target_os = "macos")]
+pub fn hide_from_dock() {
+    use objc2::msg_send;
+    use objc2::runtime::{AnyClass, AnyObject};
+
+    const ACTIVATION_POLICY_PROHIBITED: isize = 2;
+    let Some(cls) = AnyClass::get(c"NSApplication") else {
+        return;
+    };
+    unsafe {
+        let app: *mut AnyObject = msg_send![cls, sharedApplication];
+        if !app.is_null() {
+            let _: bool = msg_send![app, setActivationPolicy: ACTIVATION_POLICY_PROHIBITED];
+        }
+    }
+}
+
 #[cfg(target_os = "linux")]
 fn open_url(url: &str) {
     if std::process::Command::new("gio")

@@ -146,16 +146,16 @@ The macOS jobs need these repository secrets:
 - `APPLE_SIGNING_IDENTITY`, the certificate's name, for example `Developer ID Application: Dario Paz (FZTU7DUDX7)`
 - `APPLE_ID`, `APPLE_PASSWORD` (an app-specific password) and `APPLE_TEAM_ID`, for notarization
 
-Tauri imports the certificate into a temporary keychain, signs the app and the `pendraked` sidecar with the hardened runtime, notarizes and staples the `.app`, and signs the DMG. The bundler does not notarize the disk image, so `scripts/notarize-dmg.sh` submits it, staples it and checks it with `spctl`. The same script works by hand on a locally built DMG.
+Tauri imports the certificate into a temporary keychain, embeds the signed `PendrakeSync.app` helper under `Contents/Library/LoginItems/`, signs the app with the hardened runtime, notarizes and staples the `.app`, and signs the DMG. The bundler does not notarize the disk image, so `scripts/notarize-dmg.sh` submits it, staples it and checks it with `spctl`. The same script works by hand on a locally built DMG.
 
 The Arch package is built with `makepkg` in an `archlinux` container from `packaging/arch/PKGBUILD`, which repackages the `.deb` of the same run. The PKGBUILD also works on its own: `makepkg` downloads the `.deb` from the release, and `updpkgsums` fills in the checksums before an AUR submission.
 
 Windows installers are unsigned. Adding a code signing certificate to the Windows job is still to do.
 
-For a local build of the other macOS architecture, stage the daemon for it first:
+For a local build of the other macOS architecture, build the helper for it first:
 
 ```bash
 rustup target add x86_64-apple-darwin
-just stage-daemon-target x86_64-apple-darwin
+just macos helper-target x86_64-apple-darwin
 pnpm tauri build --target x86_64-apple-darwin
 ```
