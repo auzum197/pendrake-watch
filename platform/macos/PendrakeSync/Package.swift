@@ -3,7 +3,9 @@ import Foundation
 import PackageDescription
 
 let profile = ProcessInfo.processInfo.environment["PENDRAKE_HELPER_PROFILE"] ?? "release"
-let cargoTarget = "\(Context.packageDirectory)/../../../crates/target/\(profile)"
+let rustTarget = ProcessInfo.processInfo.environment["PENDRAKE_HELPER_RUST_TARGET"]
+let targetSubdir = (rustTarget?.isEmpty == false ? rustTarget : nil).map { "\($0)/\(profile)" } ?? profile
+let cargoTarget = "\(Context.packageDirectory)/../../../crates/target/\(targetSubdir)"
 
 let package = Package(
     name: "PendrakeSync",
@@ -20,7 +22,7 @@ let package = Package(
                 .linkedFramework("UserNotifications"),
                 .unsafeFlags([
                     "-L", cargoTarget,
-                    "-Xlinker", "-rpath", "-Xlinker", cargoTarget,
+                    "-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks",
                 ]),
             ]
         ),

@@ -33,6 +33,9 @@ fn main() -> Result<()> {
         return rt.block_on(run_client(&Paths::resolve()?, &args[2..]));
     }
 
+    #[cfg(target_os = "macos")]
+    notify::hide_from_dock();
+
     // Brand desktop toasts as "Pendrake" with our icon under our own AUMID.
     #[cfg(target_os = "windows")]
     {

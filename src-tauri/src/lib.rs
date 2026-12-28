@@ -125,24 +125,44 @@ fn daemon_bin() -> Option<PathBuf> {
 }
 
 #[cfg(target_os = "macos")]
-fn pendrake_sync_app() -> Option<PathBuf> {
-    const REL: &str = "platform/macos/PendrakeSync/build/PendrakeSync.app";
-    // Resolve from the GUI binary, not the working directory: `just macos run`
-    // launches the bundle through `open`, which gives it CWD `/`, so CWD-relative
-    // probing never finds the helper and the daemon fallback (an unclickable
-    // pendraked toast) wins. Walking the binary's ancestors finds the repo helper
-    // whether the GUI runs from `tauri dev` (src-tauri/target/<profile>/) or the
-    // bundle it's nested several levels deeper in.
+struct SyncApp {
+    path: PathBuf,
+    bundled: bool,
+}
+
+#[cfg(target_os = "macos")]
+fn pendrake_sync_app() -> Option<SyncApp> {
+    const BUNDLED_REL: &str = "Library/LoginItems/PendrakeSync.app";
+    const DEV_REL: &str = "platform/macos/PendrakeSync/build/PendrakeSync.app";
+
     if let Ok(exe) = std::env::current_exe() {
-        if let Some(app) = exe
+        if let Some(bundled) = exe
+            .parent()
+            .and_then(std::path::Path::parent)
+            .map(|contents| contents.join(BUNDLED_REL))
+            .filter(|p| p.exists())
+        {
+            return Some(SyncApp {
+                path: bundled,
+                bundled: true,
+            });
+        }
+        if let Some(path) = exe
             .ancestors()
-            .map(|dir| dir.join(REL))
+            .map(|dir| dir.join(DEV_REL))
             .find(|p| p.exists())
         {
-            return Some(app);
+            return Some(SyncApp {
+                path,
+                bundled: false,
+            });
         }
     }
-    PathBuf::from(REL).exists().then(|| PathBuf::from(REL))
+    let dev = PathBuf::from(DEV_REL);
+    dev.exists().then_some(SyncApp {
+        path: dev,
+        bundled: false,
+    })
 }
 
 fn spawn_bin(bin: &PathBuf) -> Result<(), String> {
@@ -218,12 +238,14 @@ fn spawn_daemon() -> Result<(), String> {
             return spawn_bin(&bin);
         }
         if let Some(app) = pendrake_sync_app() {
-            eprintln!(
-                "pendrake: launching {}. Its core is only as current as your last \
-                 scripts/build-macos-helper.sh run, so rerun that after pendrake-core changes",
-                app.display()
-            );
-            return open_app(&app);
+            if !app.bundled {
+                eprintln!(
+                    "pendrake: launching {}. Its core is only as current as your last \
+                     scripts/build-macos-helper.sh run, so rerun that after pendrake-core changes",
+                    app.path.display()
+                );
+            }
+            return open_app(&app.path);
         }
         if let Some(bin) = daemon_bin() {
             eprintln!(

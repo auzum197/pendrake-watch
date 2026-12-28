@@ -1,0 +1,10 @@
+{
+	"bundle": {
+		"externalBin": [],
+		"macOS": {
+			"files": {
+				"Library/LoginItems/PendrakeSync.app": "../platform/macos/PendrakeSync/build/PendrakeSync.app"
+			}
+		}
+	}
+}
